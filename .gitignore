@@ -1,0 +1,7 @@
+scratchpad/
+.idea/
+.cache/
+env/
+venv/
+*.pyc
+__pycache__/

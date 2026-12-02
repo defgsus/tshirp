@@ -61,32 +61,32 @@ def get_node_code(output_node: AudioNode) -> tuple[str, dict[str, float], dict[s
 
     state_in_code = "\n".join(itertools.chain(
         (
-            f"{v} = state_f32[ch_idx, {i}]"
+            f"{v} = state_f32[channel, {i}]"
             for i, v in enumerate(state_vars_f32)
         ),
         (
-            f"{v} = state_i64[ch_idx, {i}]"
+            f"{v} = state_i64[channel, {i}]"
             for i, v in enumerate(state_vars_i64)
         )
     ))
     state_out_code = "\n".join(itertools.chain(
         (
-            f"state_f32[ch_idx, {i}] = {v}"
+            f"state_f32[channel, {i}] = {v}"
             for i, v in enumerate(state_vars_f32)
         ),
         (
-            f"state_i64[ch_idx, {i}] = {v}"
+            f"state_i64[channel, {i}] = {v}"
             for i, v in enumerate(state_vars_i64)
         )
     ))
     proc_code = output_node.gen_code(set())
     proc_code = textwrap.dedent(f"""
 num_channels, num_frames = output.shape
-for ch_idx in range(num_channels):
+for channel in range(num_channels):
 {textwrap.indent(state_in_code, "    ")}
     for frame in range(num_frames):
 {textwrap.indent(proc_code, "        ")}
-        output[ch_idx, frame] = {output_node.output_name}
+        output[channel, frame] = {output_node.output_name}
 {textwrap.indent(state_out_code, "    ")}
 """)
 
@@ -99,7 +99,7 @@ AudioArray = npt.NDArray[np.float32]
 IntArray = npt.NDArray[np.int64]
 
 @njit(cache=True, fastmath=True)
-def kernel(output: AudioArray, state_f32: AudioArray, state_i64: IntArray, sample_rate: int):
+def kernel(output: AudioArray, state_f32: AudioArray, state_i64: IntArray, notes: AudioArray, sample_rate: int):
 {textwrap.indent(proc_code, "    ")}
     """
     return code, state_vars_f32, state_vars_i64

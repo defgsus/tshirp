@@ -1,3 +1,6 @@
+import heapq
+import itertools
+import queue
 import time
 
 import numpy as np
@@ -20,8 +23,19 @@ class AudioEngine:
         self.sample_rate = sample_rate
         self.block_size = block_size
         self.node = node
+
+        self._position = 0
+        self._queue = queue.SimpleQueue()
+        self._heap: list[tuple[int, int, dict]] = []   # (sample, seq, event)
+        self._counter = itertools.count()
+        self._channel_note: list[float | None] = [None] * self.num_channels
+        self._channel_note_age: list[int | None] = [None] * self.num_channels
+        self._note_to_channel: dict[float, int] = {}
+
         self._kernel, self._init_states_f32, self._init_states_i64 = compile_node(self.node)
         self._buffer = np.zeros((self.num_channels, self.block_size,), dtype=np.float32)
+        # (velocity, freq)
+        self._notes = np.zeros((self.num_channels, self.block_size, 2), dtype=np.float32)
         self._state_f32 = np.array(list(self._init_states_f32.values()), dtype=np.float32)[None, ...].repeat(self.num_channels, axis=0)
         self._state_i64 = np.array(list(self._init_states_i64.values()), dtype=np.int64)[None, ...].repeat(self.num_channels, axis=0)
 
@@ -40,7 +54,7 @@ class AudioEngine:
         for i in range(num_blocks + 1):
             if i == 1:
                 start_time = time.time()
-            self._kernel(self._buffer, state_f32, state_i64, self.sample_rate)
+            self._kernel(self._buffer, state_f32, state_i64, self._notes, self.sample_rate)
         took = time.time() - start_time
         sam_per_sec = self.block_size * num_blocks / took
         speedup = self.block_size * num_blocks / took / self.sample_rate
@@ -49,7 +63,7 @@ class AudioEngine:
 
     def generate(self, frames: int) -> AudioArray:
         buffer = np.zeros((self.num_channels, frames,), dtype=np.float32)
-        self._kernel(buffer, self._state_f32, self._state_i64, self.sample_rate)
+        self._kernel(buffer, self._state_f32, self._state_i64, self._notes, self.sample_rate)
         buffer = np.sum(buffer, axis=0)
         np.clip(buffer, -1., 1., out=buffer)
         return buffer
@@ -67,6 +81,22 @@ class AudioEngine:
     def __exit__(self, *exc: object) -> None:
         self.stop()
 
+    def position(self) -> int:
+        return self._position
+
+    def second(self) -> float:
+        return self._position / self.sample_rate
+
+    def note_on(self, position: int | float, freq: float, velocity: float = 1.):
+        if isinstance(position, float):
+            position = int(position * self.sample_rate)
+        self._queue.put((position, {"note_on": {"freq": freq, "velocity": velocity}}))
+
+    def note_off(self, position: int | float, freq: float):
+        if isinstance(position, float):
+            position = int(position * self.sample_rate)
+        self._queue.put((position, {"note_off": {"freq": freq}}))
+
     def _callback(
             self,
             outdata: np.ndarray,
@@ -74,8 +104,50 @@ class AudioEngine:
             time_info,
             status: sounddevice.CallbackFlags,
     ) -> None:
-        buffer = self._buffer[:, :frames]
-        self._kernel(buffer, self._state_f32, self._state_i64, self.sample_rate)
+        # get from queue and push to heap
+        try:
+            while True:
+                sample, event = self._queue.get_nowait()
+                heapq.heappush(self._heap, (sample, next(self._counter), event))
+        except queue.Empty:
+            pass
+
+        # fire heap events for block
+        self._notes[:] = 0.
+        while self._heap and self._heap[0][0] <= self._position + frames:
+            sample, _, event = heapq.heappop(self._heap)
+            self._handle_event(sample, event)
+
+        self._position += frames
+
+        buffer = self._buffer[:, :outdata.shape[0]]
+        self._kernel(buffer, self._state_f32, self._state_i64, self._notes, self.sample_rate)
         buffer = np.sum(buffer, axis=0, keepdims=True)
         np.clip(buffer, -1., 1., out=buffer)
         outdata[:] = buffer.transpose()
+
+    def _handle_event(self, sample: int, event: dict):
+        block_pos = sample - self._position
+
+        if data := event.get("note_on"):
+            ch = self._get_free_channel()
+            # print(f"NOTE ch={ch}, freq={data['freq']}")
+            self._notes[ch, block_pos, 0] = data["velocity"]
+            self._notes[ch, block_pos, 1] = data["freq"]
+            self._channel_note[ch] = data["freq"]
+            self._channel_note_age[ch] = sample
+            self._note_to_channel[data["freq"]] = ch
+
+        if data := event.get("note_off"):
+            ch = self._note_to_channel.get(data["freq"])
+            if ch is not None:
+                self._notes[ch, block_pos, :] = 0
+                self._channel_note[ch] = None
+                self._channel_note_age[ch] = None
+                self._note_to_channel.pop(data["freq"])
+
+    def _get_free_channel(self) -> int:
+        for ch, note in enumerate(self._channel_note):
+            if note is None:
+                return ch
+        return min(range(len(self._channel_note_age)), key=self._channel_note_age.__getitem__)

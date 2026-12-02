@@ -6,6 +6,7 @@ from .base import (
 )
 from .control import (
     NoteOn,
+    NoteFreq,
 )
 from .env import (
     Decay,

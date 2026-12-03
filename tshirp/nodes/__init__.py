@@ -12,6 +12,9 @@ from .env import (
     Decay,
     AttackDecay,
 )
+from .exp import (
+    SampleAndHold
+)
 from .filter import (
     Filter,
     Filter24,
@@ -23,4 +26,7 @@ from .noise import (
     SmoothNoise,
 )
 from .op import OperatorNode
-from .osc import Oscillator
+from .osc import (
+    Oscillator,
+    Pulse,
+)

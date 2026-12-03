@@ -17,5 +17,8 @@ class OperatorNode(AudioNode):
         lines = []
         var_a = get_value(self.a, lookup, lines)
         var_b = get_value(self.b, lookup, lines)
-        lines.append(f"{self.output_name} = {var_a} {self.op} {var_b}")
+        eq = f"{var_a} {self.op} {var_b}"
+        if self.op in (">", ">=", "<", "<=", "=="):
+            eq = f"np.float32({eq})"
+        lines.append(f"{self.output_name} = {eq}")
         return "\n".join(lines)

@@ -17,5 +17,10 @@ from .filter import (
     Filter24,
 )
 from .mix import Mix
+from .noise import (
+    Random,
+    Noise,
+    SmoothNoise,
+)
 from .op import OperatorNode
 from .osc import Oscillator

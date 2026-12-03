@@ -41,16 +41,27 @@ class AudioNode:
 
     def parents(self) -> "list[AudioNode]":
         ret = []
+        ret_set = set()
         for key, value in self.__dict__.items():
             if not key.startswith("_"):
                 if isinstance(value, AudioNode):
-                    if value not in ret:
+                    if value not in ret_set:
                         ret.append(value)
+                        ret_set.add(value)
                 if isinstance(value, (list, tuple)):
                     for v in value:
-                        if isinstance(v, AudioNode) and v not in ret:
+                        if isinstance(v, AudioNode) and v not in ret_set:
                             ret.append(v)
+                            ret_set.add(v)
         return ret
+
+    def to_code(self) -> str:
+        from ..compiler import get_node_code
+        code, _, _ = get_node_code(self)
+        return code
+
+    def __hash__(self):
+        return id(self)
 
     def __add__(self, other: AudioArg):
         from .op import OperatorNode
@@ -67,6 +78,26 @@ class AudioNode:
     def __rmul__(self, other: AudioArg):
         from .op import OperatorNode
         return OperatorNode(other, "*", self)
+
+    def __eq__(self, other: AudioArg):
+        from .op import OperatorNode
+        return OperatorNode(self, "==", other)
+
+    def __gt__(self, other: AudioArg):
+        from .op import OperatorNode
+        return OperatorNode(self, ">", other)
+
+    def __ge__(self, other: AudioArg):
+        from .op import OperatorNode
+        return OperatorNode(self, ">=", other)
+
+    def __lt__(self, other: AudioArg):
+        from .op import OperatorNode
+        return OperatorNode(self, "<", other)
+
+    def __le__(self, other: AudioArg):
+        from .op import OperatorNode
+        return OperatorNode(self, "<=", other)
 
 
 def get_value(value: "AudioArg | None", lookup: set[AudioNode], lines: list[str]):

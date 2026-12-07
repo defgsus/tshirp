@@ -17,7 +17,9 @@ from .logic import (
 )
 from .filter import (
     Filter,
+    FilterBandpass,
     Filter24,
+    Filter24Bandpass,
 )
 from .mix import Mix
 from .noise import (

@@ -76,6 +76,14 @@ class AudioNode:
         from .op import OperatorNode
         return OperatorNode(other, "+", self)
 
+    def __sub__(self, other: AudioArg):
+        from .op import OperatorNode
+        return OperatorNode(self, "-", other)
+
+    def __rsub__(self, other: AudioArg):
+        from .op import OperatorNode
+        return OperatorNode(other, "-", self)
+
     def __mul__(self, other: AudioArg):
         from .op import OperatorNode
         return OperatorNode(self, "*", other)

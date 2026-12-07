@@ -1,3 +1,5 @@
+from typing import Type
+
 from .base import *
 
 
@@ -30,7 +32,7 @@ class Filter(AudioNode):
         reso_value = get_value(self.reso, lookup, lines)
         id = self.id
         lines.append(f"""
-g_{id} = np.tan(np.pi * {freq_value} / sample_rate)
+g_{id} = np.tan(np.pi * max(1., {freq_value}) / sample_rate)
 k_{id} = 2.0 - 2.0 * {reso_value}
 a1_{id} = 1.0 / (1.0 + g_{id} * (g_{id} + k_{id}))
 a2_{id} = g_{id} * a1_{id}
@@ -88,7 +90,7 @@ class Filter24(AudioNode):
         denorm = 0.0000001
         id = self.id
         lines.append(f"""
-f_{id} = 2.0 * {freq_value} / sample_rate
+f_{id} = 2.0 * max(1., {freq_value}) / sample_rate
 fc_{id} = f_{id} * (1.8 - 0.8 * f_{id})
 fc2_{id} = 2.0 * fc_{id} - 1.0
 t_{id} = (1.0 - fc_{id}) * 1.386249
@@ -114,3 +116,83 @@ oldy4_{id} = y4_{id}
         else:
             lines.append(f"{self.output_name} = y4_{id} * 4.")
         return "\n".join(lines)
+
+
+class BandpassBase(AudioNode):
+
+    def __init__(
+            self,
+            filter_class: Type[AudioNode],
+            input: AudioNode,
+            freq: AudioArg,
+            reso: AudioArg = 0.,
+            width: AudioArg = 0.,
+    ):
+        super().__init__()
+        self.input = input
+        self.freq = freq
+        self.reso = reso
+        self.width = width
+        has_width = isinstance(width, AudioNode) or width != 0.
+        self._filter_high = filter_class(
+            input=self.input,
+            freq=self.freq * (1. - self.width) if has_width else self.freq,
+            reso=0.,
+            highpass=True,
+        )
+        self._filter_low = filter_class(
+            input=self._filter_high,
+            freq=self.freq * (1. + self.width) if has_width else self.freq,
+            reso=self.reso,
+        )
+
+    def state_vars(self) -> dict[str, VariableType]:
+        return {
+            **self._filter_low.state_vars(),
+            **self._filter_high.state_vars(),
+        }
+
+    def gen_code(self, lookup: "set[AudioNode]") -> str:
+        lookup.add(self)
+        lines = [
+            self._filter_high.gen_code(lookup),
+            self._filter_low.gen_code(lookup),
+            f"{self.output_name} = {self._filter_low.output_name}",
+        ]
+        return "\n".join(lines)
+
+
+class FilterBandpass(BandpassBase):
+
+    def __init__(
+            self,
+            input: AudioNode,
+            freq: AudioArg,
+            reso: AudioArg = 0.,
+            width: AudioArg = 0.,
+    ):
+        super().__init__(
+            filter_class=Filter,
+            input=input,
+            freq=freq,
+            reso=reso,
+            width=width,
+        )
+
+
+class Filter24Bandpass(BandpassBase):
+
+    def __init__(
+            self,
+            input: AudioNode,
+            freq: AudioArg,
+            reso: AudioArg = 0.,
+            width: AudioArg = 0.,
+    ):
+        super().__init__(
+            filter_class=Filter24,
+            input=input,
+            freq=freq,
+            reso=reso,
+            width=width,
+        )

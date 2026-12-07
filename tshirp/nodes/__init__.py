@@ -12,7 +12,7 @@ from .env import (
     Decay,
     AttackDecay,
 )
-from .exp import (
+from .logic import (
     SampleAndHold
 )
 from .filter import (
@@ -29,4 +29,7 @@ from .op import OperatorNode
 from .osc import (
     Oscillator,
     Pulse,
+)
+from .wt import (
+    Harmonics,
 )

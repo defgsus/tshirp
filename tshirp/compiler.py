@@ -4,6 +4,7 @@ import sys
 import textwrap
 import importlib.util
 from pathlib import Path
+from typing import Any
 
 from .nodes import AudioNode, VariableType
 
@@ -40,14 +41,20 @@ def get_all_nodes(node: AudioNode) -> list[AudioNode]:
     return list(nodes)
 
 
-def get_node_code(output_node: AudioNode) -> tuple[str, dict[str, float], dict[str, int]]:
+def get_node_code(output_node: AudioNode) -> tuple[str, dict[str, float], dict[str, int], dict[str, Any]]:
     nodes = get_all_nodes(output_node)
     state_vars: dict[str, VariableType] = {}
+    const_vars: dict[str, Any] = {}
     for node in nodes:
         for name, value in node.state_vars().items():
             if name in state_vars:
                 raise ValueError(f"Duplicate state variable '{name}' from node {node}")
             state_vars[name] = value
+        for name, value in node.constant_vars().items():
+            if name in const_vars:
+                raise ValueError(f"Duplicate constant variable '{name}' from node {node}")
+            const_vars[name] = value
+
     state_vars_f32: dict[str, float] = {
         name: state_vars[name]
         for name in sorted(state_vars)
@@ -90,6 +97,10 @@ for channel in range(num_channels):
 {textwrap.indent(state_out_code, "    ")}
 """)
 
+    constants = ""
+    if const_vars:
+        constants = ", " + ", ".join(sorted(const_vars.keys()))
+
     code = f"""
 import numpy as np
 import numpy.typing as npt
@@ -99,13 +110,13 @@ AudioArray = npt.NDArray[np.float32]
 IntArray = npt.NDArray[np.int64]
 
 @njit(cache=True, fastmath=True)
-def kernel(output: AudioArray, state_f32: AudioArray, state_i64: IntArray, notes: AudioArray, sample_rate: int):
+def kernel(output: AudioArray, state_f32: AudioArray, state_i64: IntArray, notes: AudioArray, sample_rate: int{constants}):
 {textwrap.indent(proc_code, "    ")}
     """
-    return code, state_vars_f32, state_vars_i64
+    return code, state_vars_f32, state_vars_i64, const_vars
 
 
 def compile_node(node: AudioNode):
-    code, state_vars_f32, state_vars_i64 = get_node_code(node)
-    return compile_code_to_module(code).kernel, state_vars_f32, state_vars_i64
+    code, state_vars_f32, state_vars_i64, const_vars = get_node_code(node)
+    return compile_code_to_module(code).kernel, state_vars_f32, state_vars_i64, const_vars
 

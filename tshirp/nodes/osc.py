@@ -17,11 +17,11 @@ class Oscillator(AudioNode):
         self.waveform = waveform
 
     def state_vars(self) -> dict[str, VariableType]:
-        return {f"state_phase_{self.id}": 0.}
+        return {f"osc_phase_{self.id}": 0.}
 
     def gen_code(self, lookup: "set[AudioNode]") -> str:
         lookup.add(self)
-        phase_name = f"state_phase_{self.id}"
+        phase_name = f"osc_phase_{self.id}"
         lines = []
         freq_value = get_value(self.freq, lookup, lines)
         phase_value = get_value(self.phase, lookup, lines)

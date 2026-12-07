@@ -1,3 +1,5 @@
+from typing import Any
+
 import numpy.typing as npt
 import numpy as np
 
@@ -27,6 +29,9 @@ class AudioNode:
         return f"{self.__class__.__name__}({args})"
 
     def state_vars(self) -> dict[str, VariableType]:
+        return {}
+
+    def constant_vars(self) -> dict[str, Any]:
         return {}
 
     def output_vars(self) -> list[str]:

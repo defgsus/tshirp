@@ -32,7 +32,7 @@ class AudioEngine:
         self._channel_note_age: list[int | None] = [None] * self.num_channels
         self._note_to_channel: dict[float, int] = {}
 
-        self._kernel, self._init_states_f32, self._init_states_i64 = compile_node(self.node)
+        self._kernel, self._init_states_f32, self._init_states_i64, self._const_vars = compile_node(self.node)
         self._buffer = np.zeros((self.num_channels, self.block_size,), dtype=np.float32)
         # (velocity, freq)
         self._notes = np.zeros((self.num_channels, self.block_size, 2), dtype=np.float32)
@@ -54,7 +54,7 @@ class AudioEngine:
         for i in range(num_blocks + 1):
             if i == 1:
                 start_time = time.time()
-            self._kernel(self._buffer, state_f32, state_i64, self._notes, self.sample_rate)
+            self._kernel(self._buffer, state_f32, state_i64, self._notes, self.sample_rate, **self._const_vars)
         took = time.time() - start_time
         sam_per_sec = self.block_size * num_blocks / took
         speedup = self.block_size * num_blocks / took / self.sample_rate
@@ -63,7 +63,7 @@ class AudioEngine:
 
     def generate(self, frames: int) -> AudioArray:
         buffer = np.zeros((self.num_channels, frames,), dtype=np.float32)
-        self._kernel(buffer, self._state_f32, self._state_i64, self._notes, self.sample_rate)
+        self._kernel(buffer, self._state_f32, self._state_i64, self._notes, self.sample_rate, **self._const_vars)
         buffer = np.sum(buffer, axis=0)
         np.clip(buffer, -1., 1., out=buffer)
         return buffer
@@ -121,7 +121,7 @@ class AudioEngine:
         self._position += frames
 
         buffer = self._buffer[:, :outdata.shape[0]]
-        self._kernel(buffer, self._state_f32, self._state_i64, self._notes, self.sample_rate)
+        self._kernel(buffer, self._state_f32, self._state_i64, self._notes, self.sample_rate, **self._const_vars)
         buffer = np.sum(buffer, axis=0, keepdims=True)
         np.clip(buffer, -1., 1., out=buffer)
         outdata[:] = buffer.transpose()

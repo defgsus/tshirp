@@ -8,6 +8,7 @@ import sounddevice
 
 from .nodes import AudioNode, AudioArray
 from .compiler import compile_node
+from .util import midi_to_freq
 
 
 class AudioKernel:
@@ -60,17 +61,24 @@ class AudioKernel:
     def second(self) -> float:
         return self._position / self.sample_rate
 
-    def note_on(self, position: int | float, freq: float, velocity: float = 1.):
+    def note_on(self, position: int | float, freq: int | float, velocity: float = 1.):
         if isinstance(position, float):
             position = int(position * self.sample_rate)
+        if isinstance(freq, int):
+            freq = midi_to_freq(freq)
         self._queue.put((position, {"note_on": {"freq": freq, "velocity": velocity}}))
 
-    def note_off(self, position: int | float, freq: float):
+    def note_off(self, position: int | float, freq: int | float):
         if isinstance(position, float):
             position = int(position * self.sample_rate)
+        if isinstance(freq, int):
+            freq = midi_to_freq(freq)
         self._queue.put((position, {"note_off": {"freq": freq}}))
 
     def generate(self, frames: int, output: AudioArray | None = None, add_to_output: bool = False) -> AudioArray:
+        if frames > self.block_size:
+            raise AssertionError(f"frames must be <= block_size {self.block_size}, got {frames}")
+
         # get from queue and push to heap
         try:
             while True:
@@ -81,7 +89,7 @@ class AudioKernel:
 
         # fire heap events for block
         self._notes[:] = 0.
-        while self._heap and self._heap[0][0] <= self._position + frames:
+        while self._heap and self._heap[0][0] < self._position + frames:
             sample, _, event = heapq.heappop(self._heap)
             self._handle_event(sample, event)
 

@@ -137,7 +137,7 @@ class BandpassBase(AudioNode):
         self._filter_high = filter_class(
             input=self.input,
             freq=self.freq * (1. - self.width) if has_width else self.freq,
-            reso=0.,
+            reso=self.reso,
             highpass=True,
         )
         self._filter_low = filter_class(

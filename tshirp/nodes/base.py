@@ -92,6 +92,14 @@ class AudioNode:
         from .op import OperatorNode
         return OperatorNode(other, "*", self)
 
+    def __truediv__(self, other: AudioArg):
+        from .op import OperatorNode
+        return OperatorNode(self, "/", other)
+
+    def __rtruediv__(self, other: AudioArg):
+        from .op import OperatorNode
+        return OperatorNode(other, "/", self)
+
     def __eq__(self, other: AudioArg):
         from .op import OperatorNode
         return OperatorNode(self, "==", other)

@@ -75,10 +75,10 @@ class AudioEngine:
     def second(self) -> float:
         return self.kernels[0].second
 
-    def note_on(self, node_idx: int, position: int | float, freq: float, velocity: float = 1.):
+    def note_on(self, position: int | float, freq: int | float, velocity: float = 1., node_idx: int = 0):
         self.kernels[node_idx].note_on(position=position, freq=freq, velocity=velocity)
 
-    def note_off(self, node_idx: int, position: int | float, freq: float):
+    def note_off(self, position: int | float, freq: int | float, node_idx: int = 0):
         self.kernels[node_idx].note_off(position=position, freq=freq)
 
     def generate(self, frames: int, output: AudioArray | None = None) -> AudioArray:

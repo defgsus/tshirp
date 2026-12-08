@@ -33,6 +33,12 @@ array.shape, array.dtype
 
 
 
+
+    
+![png](docs/img/output_6_0.png)
+    
+
+
 Nodes can be combined with math operators and all int or float parameters can be nodes as well. Below, an oscillator's frequency sweeps between 100 and 300Hz and the output is multiplied with an attack/decay envelope:
 
 
@@ -85,7 +91,27 @@ engine = AudioEngine(*nodes)
 for node_idx, line in enumerate(pattern):
     for i, n in enumerate(line * 2):
         if n == "x":
-            engine.note_on(i / 10, 64, node_idx=node_idx)
+            engine.note_on(i / 10., 64, node_idx=node_idx)
 with engine:
-    time.sleep(65 / 10)
+    time.sleep(6.5)
+```
+
+
+    
+![png](docs/img/output_13_0.png)
+    
+
+
+## Development
+
+Render README.md and documentation:
+```
+pip install -r docs/notebooks/requirements.txt
+
+python docs/notebooks/export.py
+```
+
+
+```python
+
 ```

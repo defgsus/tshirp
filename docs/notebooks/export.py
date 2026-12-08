@@ -37,6 +37,7 @@ def export(
     c = Config()
     c.TagRemovePreprocessor.enabled = True
     c.TagRemovePreprocessor.remove_cell_tags = {"hidden"}
+    c.TagRemovePreprocessor.remove_input_tags = {"hide_code"}
     if markdown:
         c.ExtractOutputPreprocessor.enabled = True
     c.HTMLExporter.exclude_input_prompt = True   # no "In [1]:"
@@ -49,6 +50,12 @@ def export(
     body, resources = exporter.from_notebook_node(nb, resources={"output_files_dir": img_path})
 
     body = re.sub(r"<script\b[^>]*>.*?</script>", "", body, flags=re.S | re.I)
+
+    if markdown:
+        body = body.replace(
+            str(img_path),
+            str(img_path.relative_to(out_file.parent)),
+        )
 
     #out_file.parent.mkdir(parents=True, exist_ok=True)
     #out_file.write_text(body)

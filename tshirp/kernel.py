@@ -7,7 +7,7 @@ import numpy as np
 import sounddevice
 
 from .nodes import AudioNode, AudioArray
-from .compiler import compile_node
+from .compiler import compile_node, NodeCode
 from .util import midi_to_freq
 
 
@@ -33,12 +33,25 @@ class AudioKernel:
         self._channel_note_age: list[int | None] = [None] * self.num_channels
         self._note_to_channel: dict[float, int] = {}
 
-        self._kernel, self._init_states_f32, self._init_states_i64, self._const_vars = compile_node(self.node)
+        self._kernel, self._code = compile_node(self.node)
         self._buffer = np.zeros((self.num_channels, self.block_size,), dtype=np.float32)
         # (velocity, freq)
         self._notes = np.zeros((self.num_channels, self.block_size, 2), dtype=np.float32)
-        self._state_f32 = np.array(list(self._init_states_f32.values()), dtype=np.float32)[None, ...].repeat(self.num_channels, axis=0)
-        self._state_i64 = np.array(list(self._init_states_i64.values()), dtype=np.int64)[None, ...].repeat(self.num_channels, axis=0)
+        # (channels, state_vars)
+        self._state_f32 = (
+            np.array(list(self._code.state_vars_f32.values()), dtype=np.float32)
+            [None, ...].repeat(self.num_channels, axis=0)
+        )
+        # (channels, state_vars)
+        self._state_i64 = (
+            np.array(list(self._code.state_vars_i64.values()), dtype=np.int64)
+            [None, ...].repeat(self.num_channels, axis=0)
+        )
+        # name -> (channels, buffer_size)
+        self._state_buffers = {
+            f"{name}_ch": np.zeros((self.num_channels, size), dtype=np.float32)
+            for name, size in self._code.state_vars_buffer.items()
+        }
 
     def benchmark(self, num_blocks: int = 500):
         state_f32 = self._state_f32.copy()
@@ -46,7 +59,15 @@ class AudioKernel:
         for i in range(num_blocks + 1):
             if i == 1:
                 start_time = time.time()
-            self._kernel(self._buffer, state_f32, state_i64, self._notes, self.sample_rate, **self._const_vars)
+            self._kernel(
+                self._buffer,
+                state_f32,
+                state_i64,
+                self._notes,
+                self.sample_rate,
+                **self._code.const_vars,
+                **self._state_buffers,
+            )
         took = time.time() - start_time
         sam_per_sec = self.block_size * num_blocks / took
         speedup = self.block_size * num_blocks / took / self.sample_rate
@@ -98,7 +119,15 @@ class AudioKernel:
             output = np.empty((frames, 1), dtype=np.float32)
 
         buffer = self._buffer[:, :frames]
-        self._kernel(buffer, self._state_f32, self._state_i64, self._notes, self.sample_rate, **self._const_vars)
+        self._kernel(
+            buffer,
+            self._state_f32,
+            self._state_i64,
+            self._notes,
+            self.sample_rate,
+            **self._code.const_vars,
+            **self._state_buffers,
+        )
         buffer = np.sum(buffer, axis=0, keepdims=True)
         np.clip(buffer, -1., 1., out=buffer)
 

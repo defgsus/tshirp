@@ -53,4 +53,7 @@ class TestBase(unittest.TestCase):
                 f"Expected:\n{expected_lines}\nGot:\n{lines}"
             )
 
-
+    def assert_node_audio(self, node: AudioNode, expected_lines: list[str], seconds: float = 1.):
+        engine = AudioEngine(node)
+        output = engine.generate(int(seconds) * engine.sample_rate)
+        self.assert_audio(output, expected_lines)

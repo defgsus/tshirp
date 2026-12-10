@@ -58,16 +58,24 @@ class Harmonics(WavetableBase):
             harmonics: Iterable[float],
             freq: AudioArg,
             phase: AudioArg = 0.,
+            phases: Iterable[float] | None = None,
             size: int = 4096,
     ):
         super().__init__(freq=freq, phase=phase, size=size)
         self.harmonics: list[float] = list(harmonics)
+        if phases is None:
+            phases = [0.] * len(self.harmonics)
+        else:
+            phases = list(phases)
+            if len(phases) != len(self.harmonics):
+                raise ValueError(f"Expected phases of length {len(self.harmonics)}, got {len(phases)}")
+        self.phases: list[float] = phases
 
     def create_table(self) -> AudioArray:
         table = np.zeros(self.size, dtype=np.float64)
         x = np.arange(self.size) / self.size
-        for freq, amp in enumerate(self.harmonics, start=1):
+        for freq, (amp, p) in enumerate(zip(self.harmonics, self.phases), start=1):
             if amp:
-                table += np.sin(x * freq * np.pi * 2.)
+                table += amp * np.sin((x * freq + p) * np.pi * 2.)
         table /= np.abs(table).max()
         return table.astype(np.float32)

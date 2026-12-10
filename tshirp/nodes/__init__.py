@@ -8,9 +8,15 @@ from .control import (
     NoteOn,
     NoteFreq,
 )
+from .delay import (
+    Delay,
+)
 from .env import (
     Decay,
     AttackDecay,
+)
+from .fb import (
+    Feedback,
 )
 from .logic import (
     SampleAndHold
@@ -27,7 +33,9 @@ from .noise import (
     Noise,
     SmoothNoise,
 )
-from .op import OperatorNode
+from .op import (
+    OperatorNode,
+)
 from .osc import (
     Oscillator,
     Pulse,

@@ -13,12 +13,14 @@ VariableType = float | int
 
 static_id_counter: int = 0
 
+
 class AudioNode:
 
     def __init__(self):
         global static_id_counter
         self.id = static_id_counter
         static_id_counter += 1
+        self._extra_output_state_vars: set[str] = set()
 
     def __repr__(self):
         args = ", ".join(
@@ -65,6 +67,13 @@ class AudioNode:
         code, _, _ = get_node_code(self)
         return code
 
+    def _add_output_state(self, name: str):
+        """
+        Store the output to this state variable as well.
+        :param name: variable name
+        """
+        self._extra_output_state_vars.add(name)
+
     def __hash__(self):
         return id(self)
 
@@ -99,6 +108,14 @@ class AudioNode:
     def __rtruediv__(self, other: AudioArg):
         from .op import OperatorNode
         return OperatorNode(other, "/", self)
+
+    def __pow__(self, other: AudioArg):
+        from .op import OperatorNode
+        return OperatorNode(self, "**", other)
+
+    def __rpow__(self, other: AudioArg):
+        from .op import OperatorNode
+        return OperatorNode(other, "**", self)
 
     def __eq__(self, other: AudioArg):
         from .op import OperatorNode

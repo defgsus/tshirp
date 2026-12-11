@@ -1,7 +1,25 @@
 from .base import AudioNode, get_value
 
 
-class OperatorNode(AudioNode):
+class Op1Node(AudioNode):
+
+    def __init__(self, a, op: str):
+        super().__init__()
+        self.a = a
+        self.op = op
+
+    def __repr__(self):
+        return self.op.format(repr(self.a))
+
+    def gen_code(self, lookup: "set[AudioNode]") -> str:
+        lookup.add(self)
+        lines = []
+        var_a = get_value(self.a, lookup, lines)
+        lines.append(f"{self.output_name} = {self.op.format(var_a)}")
+        return "\n".join(lines)
+
+
+class Op2Node(AudioNode):
 
     def __init__(self, a, op: str, b):
         super().__init__()

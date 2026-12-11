@@ -81,13 +81,18 @@ class AudioEngine:
     def note_off(self, position: int | float, freq: int | float, node_idx: int = 0):
         self.kernels[node_idx].note_off(position=position, freq=freq)
 
-    def generate(self, frames: int, output: AudioArray | None = None) -> AudioArray:
+    def generate(
+            self,
+            frames: int,
+            output: AudioArray | None = None,
+            clip: bool = True,
+    ) -> AudioArray:
         if output is None:
             output = np.empty((frames, 1), dtype=np.float32)
 
         if frames <= self.block_size:
             for i, kernel in enumerate(self.kernels):
-                kernel.generate(frames=frames, output=output, add_to_output=i > 0)
+                kernel.generate(frames=frames, output=output, add_to_output=i > 0, clip=False)
 
         else:
             frames_generated = 0
@@ -98,8 +103,12 @@ class AudioEngine:
                         frames=block_frames,
                         output=output[frames_generated: frames_generated + block_frames],
                         add_to_output=i > 0,
+                        clip=False,
                     )
                 frames_generated += block_frames
+
+        if clip:
+            np.clip(output, -1., 1., out=output)
 
         return output
 

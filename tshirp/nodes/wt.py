@@ -79,3 +79,18 @@ class Harmonics(WavetableBase):
                 table += amp * np.sin((x * freq + p) * np.pi * 2.)
         table /= np.abs(table).max()
         return table.astype(np.float32)
+
+
+class HarmonicSquare(Harmonics):
+    def __init__(self, freq: AudioArg, phase: AudioArg = 0., n: int = 50, size: int = 4096):
+        t = np.arange(n)
+        t = 1 / (1+t)
+        t[1::2] = 0
+        super().__init__(harmonics=t, freq=freq, phase=phase, size=size)
+
+
+class HarmonicSaw(Harmonics):
+    def __init__(self, freq: AudioArg, phase: AudioArg = 0., n: int = 50, size: int = 4096):
+        t = np.arange(n)
+        t = 1 / (1+t)
+        super().__init__(harmonics=-t, freq=freq, phase=phase, size=size)

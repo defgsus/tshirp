@@ -1,4 +1,7 @@
 import unittest
+
+import numpy as np
+
 from tshirp import *
 
 
@@ -57,3 +60,14 @@ class TestBase(unittest.TestCase):
         engine = AudioEngine(node)
         output = engine.generate(int(seconds) * engine.sample_rate)
         self.assert_audio(output, expected_lines)
+
+    def sample(self, node: AudioNode, pos: int = 0, clip: bool = False) -> np.float32:
+        engine = AudioEngine(node)
+        return engine.generate(pos + 1, clip=clip)[pos][0]
+
+    def assert_sample(self, value: int | float | np.float32, node: AudioNode, pos: int = 0, clip: bool = False):
+        self.assertEqual(
+            value,
+            self.sample(node, pos, clip=clip),
+            node.gen_code(set())
+        )

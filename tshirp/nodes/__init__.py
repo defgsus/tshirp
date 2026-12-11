@@ -34,7 +34,8 @@ from .noise import (
     SmoothNoise,
 )
 from .op import (
-    OperatorNode,
+    Op1Node,
+    Op2Node,
 )
 from .osc import (
     Oscillator,
@@ -42,4 +43,6 @@ from .osc import (
 )
 from .wt import (
     Harmonics,
+    HarmonicSaw,
+    HarmonicSquare,
 )

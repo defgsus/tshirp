@@ -96,7 +96,13 @@ class AudioKernel:
             freq = midi_to_freq(freq)
         self._queue.put((position, {"note_off": {"freq": freq}}))
 
-    def generate(self, frames: int, output: AudioArray | None = None, add_to_output: bool = False) -> AudioArray:
+    def generate(
+            self,
+            frames: int,
+            output: AudioArray | None = None,
+            add_to_output: bool = False,
+            clip: bool = True,
+    ) -> AudioArray:
         if frames > self.block_size:
             raise AssertionError(f"frames must be <= block_size {self.block_size}, got {frames}")
 
@@ -129,7 +135,8 @@ class AudioKernel:
             **self._state_buffers,
         )
         buffer = np.sum(buffer, axis=0, keepdims=True)
-        np.clip(buffer, -1., 1., out=buffer)
+        if clip:
+            np.clip(buffer, -1., 1., out=buffer)
 
         if add_to_output:
             output[:frames] += buffer.transpose()

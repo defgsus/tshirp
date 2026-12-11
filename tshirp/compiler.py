@@ -155,7 +155,8 @@ def kernel(
     state_f32: AudioArray, 
     state_i64: IntArray, 
     notes: AudioArray, 
-    sample_rate: int{constants}{buffers}):
+    sample_rate: int{constants}{buffers}
+):
 {textwrap.indent(proc_code, "    ")}
     """
     return NodeCode(

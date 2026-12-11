@@ -43,10 +43,16 @@ Nodes can be combined with math operators and all int or float parameters can be
 
 
 ```python
-node = Oscillator(freq=Oscillator(4.) * 100. + 200.) * AttackDecay(0.1, 1.)
+node = Oscillator(freq=Oscillator(4.) * 100. + 200.) * AttackDecay(0.1, 1., exp=4)
 with AudioEngine(node):
-    time.sleep(1.)
+    time.sleep(1.1)
 ```
+
+
+    
+![png](docs/img/output_9_0.png)
+    
+
 
 The compiled kernels can render multiple channels at once and note-on/off events are automatically assigned to the oldest used channel. The events are scheduled into the future by absolute seconds (float) or absolute sample position (int):
 
@@ -83,9 +89,10 @@ pattern = [
     "x.x.x.x.x.x.x.x.",
 ]
 nodes = [
-    Oscillator(50 + 200*AttackDecay(0.01, .3, trigger=NoteOn())) * AttackDecay(0.01, 2., trigger=NoteOn()),
-    FilterBandpass(Noise(), 1000.) * AttackDecay(0.01, 1., trigger=NoteOn()),
-    FilterBandpass(Noise(), 4000.) * AttackDecay(0.001, .1, trigger=NoteOn()),
+    Oscillator(50 + 200*AttackDecay(0.01, .3, trigger=NoteOn())) 
+        * AttackDecay(0.01, 2., exp=4, trigger=NoteOn()),
+    FilterBandpass(Noise(), 1000.) * AttackDecay(0.01, 1., exp=7, trigger=NoteOn()),
+    FilterBandpass(Noise(), 4000.) * AttackDecay(0.001, .1, exp=7,trigger=NoteOn()),
 ]
 engine = AudioEngine(*nodes)
 for node_idx, line in enumerate(pattern):
@@ -98,7 +105,7 @@ with engine:
 
 
     
-![png](docs/img/output_13_0.png)
+![png](docs/img/output_14_0.png)
     
 
 
@@ -109,9 +116,5 @@ Render README.md and documentation:
 pip install -r docs/notebooks/requirements.txt
 
 python docs/notebooks/export.py
-```
-
-
-```python
-
+# use -e to execute the notebooks before exporting them
 ```

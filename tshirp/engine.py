@@ -13,6 +13,7 @@ class AudioEngine:
     def __init__(
             self,
             *nodes: AudioNode,
+            volume: float = 1.,
             num_channels: int | Iterable[int] = 1,
             sample_rate: int = 48000,
             block_size: int = 1024,
@@ -28,6 +29,7 @@ class AudioEngine:
                 raise ValueError(f"Expected {len(nodes)} entries in num_channels, got {len(self.num_channels)}")
 
         self.nodes = nodes
+        self.volume = volume
         self.sample_rate = sample_rate
         self.block_size = block_size
         self.kernels: tuple[AudioKernel, ...] = tuple(
@@ -120,6 +122,8 @@ class AudioEngine:
                     )
                 frames_generated += block_frames
 
+        if self.volume != 1.:
+            np.multiply(output, self.volume, out=output)
         if clip:
             np.clip(output, -1., 1., out=output)
 

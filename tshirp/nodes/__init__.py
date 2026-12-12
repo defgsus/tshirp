@@ -23,6 +23,8 @@ from .fb import (
     Feedback,
 )
 from .logic import (
+    Count,
+    OnOff,
     SampleAndHold
 )
 from .filter import (

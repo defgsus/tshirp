@@ -1,4 +1,5 @@
 import unittest
+from typing import Iterable
 
 import numpy as np
 
@@ -6,6 +7,7 @@ from tshirp import *
 
 
 class TestBase(unittest.TestCase):
+    maxDiff = None
 
     def flat_array(self, audio: AudioArray) -> AudioArray:
         if audio.ndim == 1:
@@ -42,7 +44,11 @@ class TestBase(unittest.TestCase):
             for line in lines:
                 print(f'"{line}",')
 
-    def assert_audio(self, audio: AudioArray, expected_lines: list[str]):
+    def assert_audio(
+            self,
+            audio: AudioArray,
+            expected_lines: list[str],
+    ):
         lines = self.dump_audio(
             audio=audio,
             width=len(expected_lines[0]),
@@ -56,10 +62,35 @@ class TestBase(unittest.TestCase):
                 f"Expected:\n{expected_lines}\nGot:\n{lines}"
             )
 
-    def assert_node_audio(self, node: AudioNode, expected_lines: list[str], seconds: float = 1.):
+    def assert_node_audio(
+            self,
+            node: AudioNode,
+            expected_lines: list[str],
+            seconds: float = 1.,
+    ):
         engine = AudioEngine(node)
         output = engine.generate(int(seconds * engine.sample_rate))
         self.assert_audio(output, expected_lines)
+
+
+    def assert_audio_equal(
+            self,
+            expected: Iterable[float],
+            audio: Iterable[float],
+    ):
+        if isinstance(expected, np.ndarray):
+            expected = self.flat_array(expected)
+        if isinstance(audio, np.ndarray):
+            audio = self.flat_array(audio)
+        expected = np.array(expected, dtype=np.float32)
+        audio = np.array(audio, dtype=np.float32)
+        self.assertEqual(expected.shape, audio.shape)
+        expected = expected.tolist()
+        audio = audio.tolist()
+        self.assertEqual(
+            expected, audio,
+            f"\nExpected:\n{expected}\nGot:\n{audio}"
+        )
 
     def sample(self, node: AudioNode, pos: int = 0, clip: bool = False) -> np.float32:
         engine = AudioEngine(node)

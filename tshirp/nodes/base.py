@@ -16,6 +16,8 @@ static_id_counter: int = 0
 
 class AudioNode:
 
+    _trigger_stack: list["AudioNode"] = []
+
     def __init__(self):
         global static_id_counter
         self.id = static_id_counter
@@ -99,6 +101,19 @@ class AudioNode:
         :param name: variable name
         """
         self._extra_output_state_vars.add(name)
+
+    @classmethod
+    def _push_trigger(cls, node: "AudioNode"):
+        cls._trigger_stack.append(node)
+
+    @classmethod
+    def _pop_trigger(cls):
+        if cls._trigger_stack:
+            cls._trigger_stack.pop()
+
+    @classmethod
+    def _current_trigger(cls) -> "AudioNode | None":
+        return cls._trigger_stack[-1] if cls._trigger_stack else None
 
     def __hash__(self):
         return self.id

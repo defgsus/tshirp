@@ -4,20 +4,40 @@ from typing import Literal
 from .base import *
 
 
+def check_seed(seed: int | AudioNode):
+    if isinstance(seed, int):
+        if seed == 0:
+            warnings.warn(f"A zero seed won't make any values")
+    elif isinstance(seed, AudioNode):
+        pass
+    else:
+        raise TypeError(f"Expected seed to be int or AudioNode, got {type(seed).__name__}")
+
+
 class Random(AudioNode):
     """
     Generates random numbers in the range [0, 1] whenever triggered.
     """
-    def __init__(self, trigger: AudioNode, seed: int = 23):
+    def __init__(
+            self,
+            trigger: AudioNode | None = None,
+            seed: int | AudioNode = 23,
+    ):
+        """
+        Generates random numbers in the range [0, 1] whenever triggered.
+
+        :param trigger: optional AudioNode, automatically assigned when inside `with NoteOn():` block
+        :param seed: either and int value or an AudioNode.
+            In case of an AudioNode, the seed is assigned during the first generated sample
+        """
         super().__init__()
-        self.trigger = trigger
-        self.seed = int(seed)
-        if self.seed == 0:
-            warnings.warn(f"A zero seed won't make any values in {self}")
+        check_seed(seed)
+        self.trigger = trigger or self._current_trigger()
+        self.seed = seed
 
     def state_vars(self) -> dict[str, VariableType]:
         return {
-            f"random_state_{self.id}": self.seed,
+            f"random_state_{self.id}": self.seed if isinstance(self.seed, int) else 0,
             f"random_value_{self.id}": 0.,
             f"random_triggered_{self.id}": 0,
         }
@@ -30,9 +50,17 @@ class Random(AudioNode):
 
         lines = []
         trigger = get_value(self.trigger, lookup, lines)
+
+        state_init = ""
+        if isinstance(self.seed, AudioNode):
+            seed = get_value(self.seed, lookup, lines)
+            state_init = f"""
+    if {state} == 0:
+        {state} = np.int64({seed})
+"""
         lines.append(f"""
 if {triggered} == 0 and {trigger} > 0.:
-    {triggered} = 1
+    {triggered} = 1{state_init}
     {state} ^= {state} >> np.uint64(12)
     {state} ^= {state} << np.uint64(25)
     {state} ^= {state} >> np.uint64(27)
@@ -45,30 +73,47 @@ elif {triggered} != 0 and {trigger} <= 0.:
         return "\n".join(lines)
 
 
-
 class Noise(AudioNode):
 
-    def __init__(self, seed: int = 23):
+    def __init__(
+            self,
+            seed: int | AudioNode = 23,
+    ):
+        """
+        Generates random numbers in the range [0, 1] every second.
+
+        :param seed: either and int value or an AudioNode.
+            In case of an AudioNode, the seed is assigned during the first generated sample
+        """
         super().__init__()
-        self.seed = int(seed)
-        if self.seed == 0:
-            warnings.warn(f"A zero seed won't make noise in {self}")
+        check_seed(seed)
+        self.seed = seed
 
     def state_vars(self) -> dict[str, VariableType]:
         return {
-            f"noise_{self.id}": self.seed,
+            f"noise_{self.id}": self.seed if isinstance(self.seed, int) else 0,
         }
 
     def gen_code(self, lookup: "set[AudioNode]") -> str:
         lookup.add(self)
         state = f"noise_{self.id}"
-        return f"""
+
+        lines = []
+        state_init = ""
+        if isinstance(self.seed, AudioNode):
+            seed = get_value(self.seed, lookup, lines)
+            state_init = f"""
+if {state} == 0:
+    {state} = np.int64({seed})
+"""
+        lines.append(f"""{state_init}
 {state} ^= {state} >> np.uint64(12)
 {state} ^= {state} << np.uint64(25)
 {state} ^= {state} >> np.uint64(27)
 r = {state} * np.uint64(2685821657736338717)  # xorshift64*
 {self.output_name} = (r >> np.uint64(11)) * (2.0 / 9007199254740992.0)  
-""".strip()
+""".strip())
+        return "\n".join(lines)
 
 
 class SmoothNoise(AudioNode):
@@ -76,29 +121,29 @@ class SmoothNoise(AudioNode):
     def __init__(
             self,
             freq: AudioArg,
-            seed: int = 23,
+            seed: int | AudioNode = 23,
             interpolation: Literal["step", "linear", "cubic", "quintic", "heptic"] = "quintic",
             slopes: bool = False,
     ):
         """
         :param freq: float or AudioNode, the frequency in hz of the noise control points
-        :param seed: int, start seed, must not be zero
+        :param seed: either and int value or an AudioNode.
+            In case of an AudioNode, the seed is assigned during the first generated sample
         :param interpolation: str, type of interpolation between control points
         :param slopes: bool, whether to interpolate between values or slopes at control points
         """
         super().__init__()
+        check_seed(seed)
         self.freq = freq
-        self.seed = int(seed)
+        self.seed = seed
         self.interpolation = interpolation
         self.slopes = slopes
-        if self.seed == 0:
-            warnings.warn(f"A zero seed won't make noise in {self}")
         if self.slopes and self.interpolation == "step":
             warnings.warn(f"interpolation='step' and slopes=True does not really work in {self}")
 
     def state_vars(self) -> dict[str, VariableType]:
         return {
-            f"perlin_noise_state_{self.id}": self.seed,
+            f"perlin_noise_state_{self.id}": self.seed if isinstance(self.seed, int) else 0,
             f"perlin_noise_phase_{self.id}": 1.,
             f"perlin_noise_a_{self.id}": 0.,
             f"perlin_noise_b_{self.id}": 0.,
@@ -130,6 +175,14 @@ class SmoothNoise(AudioNode):
         else:
             output_eq = f"({a} + ({b} - {a}) * f)"
 
+        state_init = ""
+        if isinstance(self.seed, AudioNode):
+            seed = get_value(self.seed, lookup, lines)
+            state_init = f"""
+    if {state} == 0:
+        {state} = np.int64({seed})
+"""
+
         lines.append(f"""
 t = {phase}
 f = {interpol_eq}   
@@ -137,7 +190,7 @@ f = {interpol_eq}
 {phase} += max(0., {freq}) / sample_rate
 while {phase} >= 1.0:
     {phase} -= 1.0
-    {a} = {b}
+    {a} = {b}{state_init}
     {state} ^= {state} >> np.uint64(12)
     {state} ^= {state} << np.uint64(25)
     {state} ^= {state} >> np.uint64(27)

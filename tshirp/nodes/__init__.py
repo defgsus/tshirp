@@ -4,6 +4,10 @@ from .base import (
     AudioArray,
     VariableType,
 )
+from .channel import (
+    Channel,
+    NumChannels,
+)
 from .control import (
     NoteOn,
     NoteFreq,
@@ -13,7 +17,7 @@ from .delay import (
 )
 from .env import (
     Decay,
-    AttackDecay,
+    AttackDecay, AD,
 )
 from .fb import (
     Feedback,

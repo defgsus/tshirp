@@ -14,7 +14,7 @@ class Decay(AudioNode):
         super().__init__()
         self.decay = decay
         self.exp = exp
-        self.trigger = trigger
+        self.trigger = trigger or self._current_trigger()
 
     def state_vars(self) -> dict[str, VariableType]:
         vars = {
@@ -68,7 +68,7 @@ class AttackDecay(AudioNode):
         self.attack = attack
         self.decay = decay
         self.exp = exp
-        self.trigger = trigger
+        self.trigger = trigger or self._current_trigger()
 
     def state_vars(self) -> dict[str, VariableType]:
         vars = {
@@ -121,3 +121,5 @@ else:
     {self.output_name} = 0.
 """.strip())
         return "\n".join(lines)
+
+AD = AttackDecay

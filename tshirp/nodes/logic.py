@@ -8,10 +8,10 @@ class SampleAndHold(AudioNode):
     """
     Sample and hold input value on trigger.
     """
-    def __init__(self, input: AudioNode, trigger: AudioNode):
+    def __init__(self, input: AudioNode, trigger: AudioNode | None = None):
         super().__init__()
         self.input = input
-        self.trigger = trigger
+        self.trigger = trigger or self._current_trigger()
 
     def state_vars(self) -> dict[str, VariableType]:
         return {

@@ -96,6 +96,15 @@ class AudioKernel:
             freq = midi_to_freq(freq)
         self._queue.put((position, {"note_off": {"freq": freq}}))
 
+    def notes_on(self, position: int | float, *freqs: int | float, velocity: float = 1.):
+        for freq in freqs:
+            self.note_on(position, freq, velocity)
+
+    def notes_off(self, position: int | float, *freqs: int | float):
+        for freq in freqs:
+            for freq in freqs:
+                self.note_off(position, freq)
+
     def generate(
             self,
             frames: int,

@@ -58,7 +58,7 @@ class TestBase(unittest.TestCase):
 
     def assert_node_audio(self, node: AudioNode, expected_lines: list[str], seconds: float = 1.):
         engine = AudioEngine(node)
-        output = engine.generate(int(seconds) * engine.sample_rate)
+        output = engine.generate(int(seconds * engine.sample_rate))
         self.assert_audio(output, expected_lines)
 
     def sample(self, node: AudioNode, pos: int = 0, clip: bool = False) -> np.float32:

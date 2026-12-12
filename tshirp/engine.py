@@ -1,8 +1,3 @@
-import heapq
-import itertools
-import queue
-import time
-from multiprocessing.managers import Value
 from typing import Iterable
 
 import numpy as np
@@ -44,15 +39,20 @@ class AudioEngine:
             )
             for i, node in enumerate(self.nodes)
         )
+        self.__stream: sounddevice.OutputStream | None = None
 
-        self._stream = sounddevice.OutputStream(
-            samplerate=self.sample_rate,
-            blocksize=self.block_size,
-            channels=1,
-            dtype="float32",
-            latency="low",
-            callback=self._callback,
-        )
+    @property
+    def _stream(self):
+        if self.__stream is None:
+            self.__stream = sounddevice.OutputStream(
+                samplerate=self.sample_rate,
+                blocksize=self.block_size,
+                channels=1,
+                dtype="float32",
+                latency="low",
+                callback=self._callback,
+            )
+        return self.__stream
 
     def start(self) -> None:
         self._stream.start()
@@ -81,12 +81,25 @@ class AudioEngine:
     def note_off(self, position: int | float, freq: int | float, node_idx: int = 0):
         self.kernels[node_idx].note_off(position=position, freq=freq)
 
+    def notes_on(self, position: int | float, *freqs: int | float, velocity: float = 1., node_idx: int = 0):
+        self.kernels[node_idx].notes_on(position, *freqs, velocity=velocity)
+
+    def notes_off(self, position: int | float, *freqs: int | float, node_idx: int = 0):
+        self.kernels[node_idx].notes_off(position, *freqs)
+
     def generate(
             self,
-            frames: int,
+            frames_or_seconds: int | float,
             output: AudioArray | None = None,
             clip: bool = True,
     ) -> AudioArray:
+        if isinstance(frames_or_seconds, float):
+            frames = int(frames_or_seconds * self.sample_rate)
+        elif isinstance(frames_or_seconds, int):
+            frames = frames_or_seconds
+        else:
+            raise TypeError(f"Expected frames_or_seconds to be int or float, got {type(frames_or_seconds).__name__}")
+
         if output is None:
             output = np.empty((frames, 1), dtype=np.float32)
 
@@ -119,4 +132,4 @@ class AudioEngine:
             time_info,
             status: sounddevice.CallbackFlags,
     ) -> None:
-        self.generate(frames=frames, output=outdata)
+        self.generate(frames_or_seconds=frames, output=outdata)

@@ -73,6 +73,67 @@ elif {triggered} != 0 and {trigger} <= 0.:
         return "\n".join(lines)
 
 
+class RandomAt(AudioNode):
+    """
+    Generates random numbers in the range [0, 1] whenever triggered, then returns to zero
+    """
+    def __init__(
+            self,
+            trigger: AudioNode | None = None,
+            seed: int | AudioNode = 23,
+    ):
+        """
+        Generates random numbers in the range [0, 1] whenever triggered, then returns to zero.
+
+        :param trigger: optional AudioNode, automatically assigned when inside `with NoteOn():` block
+        :param seed: either and int value or an AudioNode.
+            In case of an AudioNode, the seed is assigned during the first generated sample
+        """
+        super().__init__()
+        check_seed(seed)
+        self.trigger = trigger or self._current_trigger()
+        self.seed = seed
+
+    def state_vars(self) -> dict[str, VariableType]:
+        return {
+            f"random_state_{self.id}": self.seed if isinstance(self.seed, int) else 0,
+            f"random_value_{self.id}": 0.,
+            f"random_triggered_{self.id}": 0,
+        }
+
+    def gen_code(self, lookup: "set[AudioNode]") -> str:
+        lookup.add(self)
+        state = f"random_state_{self.id}"
+        value = f"random_value_{self.id}"
+        triggered = f"random_triggered_{self.id}"
+
+        lines = []
+        trigger = get_value(self.trigger, lookup, lines)
+
+        state_init = ""
+        if isinstance(self.seed, AudioNode):
+            seed = get_value(self.seed, lookup, lines)
+            state_init = f"""
+    if {state} == 0:
+        {state} = np.int64({seed})
+"""
+        lines.append(f"""
+if {triggered} == 0 and {trigger} > 0.:
+    {triggered} = 1{state_init}
+    {state} ^= {state} >> np.uint64(12)
+    {state} ^= {state} << np.uint64(25)
+    {state} ^= {state} >> np.uint64(27)
+    r = {state} * np.uint64(2685821657736338717)  # xorshift64*
+    {value} = (r >> np.uint64(11)) * (1.0 / 9007199254740992.0) + .5
+else:
+    if {trigger} <= 0:
+        {triggered} = 0
+    {value} = 0
+{self.output_name} = {value}
+""".strip())
+        return "\n".join(lines)
+
+
 class Noise(AudioNode):
 
     def __init__(

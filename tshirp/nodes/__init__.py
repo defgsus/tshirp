@@ -36,6 +36,7 @@ from .filter import (
 from .mix import Mix
 from .noise import (
     Random,
+    RandomAt,
     Noise,
     SmoothNoise,
 )

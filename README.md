@@ -2,6 +2,8 @@
 
 This is a library for modular audio synthesis through definition of simple nodes that are connected in a modular way. The nodes get compiled to machine code using the [numba](https://github.com/numba/numba) library.
 
+[![justforfunnoreally.dev badge](https://img.shields.io/badge/justforfunnoreally-dev-9ff)](https://justforfunnoreally.dev)
+
 ## Examples
 
 Play one second of a 100Hz sine wave:
@@ -39,7 +41,7 @@ array.shape, array.dtype
     
 
 
-Nodes can be combined with math operators and all int or float parameters can be nodes as well. Below, an oscillator's frequency sweeps between 100 and 300Hz and the output is multiplied with an attack/decay envelope:
+Nodes can be combined with math operators, and all float or int parameters can be nodes as well. Below, an oscillator's frequency sweeps between 100 and 300Hz and the output is multiplied with an attack/decay envelope:
 
 
 ```python
@@ -54,7 +56,21 @@ with AudioEngine(node):
     
 
 
-The compiled kernels can render multiple channels at once and note-on/off events are automatically assigned to the oldest used channel. The events are scheduled into the future by absolute seconds (float) or absolute sample position (int):
+All nodes work on a sample-by-sample basis. But compiling them with numba makes them pretty fast.
+
+
+```python
+start_time = time.time()
+engine.generate(1_000_000)
+took_time = time.time() - start_time
+sps = int(1_000_000 / took_time)
+print(f"{sps:,} samples/sec = {int(sps/engine.sample_rate):,} x realtime")
+```
+
+    21,372,685 samples/sec = 484 x realtime
+
+
+The compiled kernels can render multiple channels at once, and note-on/off events are automatically assigned to the oldest used channel. The events are scheduled into the future by absolute seconds (float) or absolute sample position (int):
 
 
 ```python
@@ -105,7 +121,7 @@ with engine:
 
 
     
-![png](docs/img/output_14_0.png)
+![png](docs/img/output_16_0.png)
     
 
 

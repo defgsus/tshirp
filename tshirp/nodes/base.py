@@ -202,6 +202,14 @@ class AudioNode:
         from .op import Op2Node
         return Op2Node(self, "<=", other)
 
+    def __or__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "|", other)
+
+    def __and__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "&", other)
+
 
 def get_value(value: "AudioArg | None", lookup: set[AudioNode], lines: list[str]) -> str:
     """

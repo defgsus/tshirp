@@ -54,3 +54,20 @@ class TestMath(TestBase):
         self.assert_sample(1, 2 > one)
         self.assert_sample(0, 1 > one)
         self.assert_sample(1, 1 >= one)
+
+    def test_logic(self):
+        one = Pulse(1)
+        self.assert_sample(1, one | 1)
+        self.assert_sample(1, one | 0)
+        self.assert_sample(1, one & 1)
+        self.assert_sample(1, one & 1.1)
+        self.assert_sample(0, one & .4)
+        self.assert_sample(0, one & 0)
+
+    def test_logic_node(self):
+        one = Pulse(1)
+        zero = one * 0
+        self.assert_sample(1, one | one)
+        self.assert_sample(1, zero | one)
+        self.assert_sample(1, one & one)
+        self.assert_sample(0, zero & one)

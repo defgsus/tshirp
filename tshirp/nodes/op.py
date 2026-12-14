@@ -35,8 +35,11 @@ class Op2Node(AudioNode):
         lines = []
         var_a = get_value(self.a, lookup, lines)
         var_b = get_value(self.b, lookup, lines)
-        eq = f"{var_a} {self.op} {var_b}"
-        if self.op in (">", ">=", "<", "<=", "=="):
+        if self.op in ("|", "&"):
+            eq = f"np.int64({var_a}) {self.op} np.int64({var_b})"
+        else:
+            eq = f"{var_a} {self.op} {var_b}"
+        if self.op in (">", ">=", "<", "<=", "==", "|", "&"):
             eq = f"np.float32({eq})"
         lines.append(f"{self.output_name} = {eq}")
         return "\n".join(lines)

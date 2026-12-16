@@ -5,19 +5,15 @@ class OnOff(AudioNode):
     """
     Flip between 0 and 1 on every sample
     """
+    value: State
 
-    def state_vars(self) -> dict[str, VariableType]:
-        return {
-            f"onoff_value_{self.id}": 0,
-        }
+    def __init__(self):
+        super().__init__()
+        self.value = 0.
 
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        value = f"onoff_value_{self.id}"
-        return f"""
-{value} = 1 - {value}
-{self.output_name} = {value}
-""".strip()
+    def __call__(self):
+        self.value = 1. - self.value
+        self.output = self.value
 
 
 class Count(AudioNode):

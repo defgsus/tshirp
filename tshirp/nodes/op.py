@@ -1,4 +1,6 @@
-from .base import AudioNode, get_value
+import ast
+
+from .base import *
 
 
 class Op1Node(AudioNode):
@@ -11,35 +13,46 @@ class Op1Node(AudioNode):
     def __repr__(self):
         return self.op.format(repr(self.a))
 
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        lines = []
-        var_a = get_value(self.a, lookup, lines)
-        lines.append(f"{self.output_name} = {self.op.format(var_a)}")
-        return "\n".join(lines)
 
 
 class Op2Node(AudioNode):
+    left: Parameter
+    right: Parameter
+    op: Parameter
 
-    def __init__(self, a, op: str, b):
+    AST_OPS = {
+        "+": ast.Add,
+        "-": ast.Sub,
+        "*": ast.Mult,
+        "/": ast.Div,
+        "%": ast.Mod,
+        "**": ast.Pow,
+        "==": ast.Eq,
+        "!=": ast.NotEq,
+        ">": ast.Gt,
+        ">=": ast.GtE,
+        "<": ast.Lt,
+        "<=": ast.LtE,
+        "or": ast.BitOr,
+        "and": ast.BitAnd,
+    }
+
+    def __init__(self, left: AudioArg, op: str, right: AudioArg):
         super().__init__()
-        self.a = a
+        self.left = left
         self.op = op
-        self.b = b
+        self.right = right
 
-    def __repr__(self):
-        return f"{repr(self.a)} {self.op} {repr(self.b)}"
-
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        lines = []
-        var_a = get_value(self.a, lookup, lines)
-        var_b = get_value(self.b, lookup, lines)
-        if self.op in ("|", "&"):
-            eq = f"np.int64({var_a}) {self.op} np.int64({var_b})"
-        else:
-            eq = f"{var_a} {self.op} {var_b}"
-        if self.op in (">", ">=", "<", "<=", "==", "|", "&"):
-            eq = f"np.float32({eq})"
-        lines.append(f"{self.output_name} = {eq}")
-        return "\n".join(lines)
+    def get_code(self) -> NodeCodeAST:
+        left = self.left.output_expr() if isinstance(self.left, AudioNode) else ast.Constant(self.left)
+        right = self.right.output_expr() if isinstance(self.right, AudioNode) else ast.Constant(self.right)
+        op = self.AST_OPS[self.op]
+        return NodeCodeAST(
+            statements= [
+                ast.Assign(
+                    [self.output_expr()],
+                    ast.BinOp(left, op(), right)
+                )
+            ],
+            state_vars={},
+        )

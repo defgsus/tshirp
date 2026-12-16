@@ -3,7 +3,42 @@ from typing import Type
 from .base import *
 
 
-class Filter(AudioNode):
+class FilterLP(AudioNode):
+    input: Parameter
+    freq: Parameter
+    reso: Parameter
+    
+    ic1: State
+    ic2: State
+    
+    def __init__(
+            self,
+            input: AudioNode,
+            freq: AudioArg,
+            reso: AudioArg = 0.,
+    ):
+        super().__init__()
+        self.input = input
+        self.freq = freq
+        self.reso = reso
+        self.ic1 = 0.
+        self.ic2 = 0.
+    
+    def __call__(self):
+        g = np.tan(np.pi * max(1., self.freq) / self.sample_rate)
+        k = 2.0 - 2.0 * self.reso
+        a1 = 1.0 / (1.0 + g * (g + k))
+        a2 = g * a1
+        a3 = g * a2
+        v3 = self.input - self.ic2
+        v1 = a1 * self.ic1 + a2 * v3
+        v2 = self.ic2 + a2 * self.ic1 + a3 * v3
+        self.ic1 = 2.0 * v1 - self.ic1
+        self.ic2 = 2.0 * v2 - self.ic2
+        self.output = v2
+
+
+class FilterX(AudioNode):
 
     def __init__(
             self,

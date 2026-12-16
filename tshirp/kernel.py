@@ -47,10 +47,10 @@ class AudioKernel:
             np.array(list(self._code.state_vars_i64.values()), dtype=np.int64)
             [None, ...].repeat(self.num_channels, axis=0)
         )
-        # name -> (channels, buffer_size)
+        # name -> (channels, buffer_size, ...)
         self._state_buffers = {
-            f"{name}_ch": np.zeros((self.num_channels, size), dtype=np.float32)
-            for name, size in self._code.state_vars_buffer.items()
+            f"{name}_ch": buf[None, ...].repeat(self.num_channels, axis=0)
+            for name, buf in self._code.state_vars_buffer.items()
         }
 
     def benchmark(self, num_blocks: int = 500):

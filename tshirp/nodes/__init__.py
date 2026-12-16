@@ -2,8 +2,25 @@ from .base import (
     AudioNode,
     AudioArg,
     AudioArray,
+    Constant,
+    Global,
+    Parameter,
+    State,
     VariableType,
 )
+from .env import (
+    Decay,
+)
+from .op import (
+    Op1Node,
+    Op2Node,
+)
+from .osc import (
+    Pulse,
+    Sin,
+)
+
+"""
 from .channel import (
     Channel,
     NumChannels,
@@ -12,9 +29,11 @@ from .control import (
     NoteOn,
     NoteFreq,
 )
+"""
 from .delay import (
     Delay,
 )
+"""
 from .env import (
     Decay,
     AttackDecay, AD,
@@ -53,3 +72,4 @@ from .wt import (
     HarmonicSaw,
     HarmonicSquare,
 )
+"""

@@ -3,15 +3,58 @@ import hashlib
 import itertools
 import sys
 import textwrap
+import ast
 import importlib.util
-from multiprocessing.managers import Value
 from pathlib import Path
 from typing import Any, Callable
 
 import numpy as np
-from sympy.liealgebras.type_e import TypeE
 
-from .nodes import AudioNode, VariableType, AudioArray
+from .nodes import *
+
+
+class CodeRewriter(ast.NodeTransformer):
+    def __init__(self, node: AudioNode):
+        self.node = node
+        self.node_globals = self.node._annotations(Global)
+        self.node_params = self.node._annotations(Parameter)
+        self.node_states = self.node._annotations(State)
+        self.state_variables: dict[str, int | float] = {}
+
+    def var_name(self, n: str):
+        if n in self.node_globals:
+            return n
+        return f"{n}_{self.node.id}"
+
+    def visit_Attribute(self, node: ast.Attribute):
+        self.generic_visit(node)
+        if not (isinstance(node.value, ast.Name) and node.value.id == "self"):
+            return node
+
+        name = node.attr
+        value = getattr(self.node, name, None)
+        is_write = isinstance(node.ctx, ast.Store)
+        if isinstance(value, AudioNode):
+            if is_write:
+                raise SyntaxError(f"Cannot assign to input self.{name}")
+            return value.output_expr()
+
+        else:
+            if name in self.node_params:
+                if is_write:
+                    raise SyntaxError(f"Cannot assign to parameter self.{name}")
+                return ast.Constant(value)
+
+            var_name = self.var_name(name)
+            if name in self.node_states:
+                self.state_variables[var_name] = value
+
+            return ast.copy_location(
+                ast.Name(id=var_name, ctx=node.ctx),
+                node,
+            )
+
+
 
 
 def compile_code_to_module(
@@ -35,15 +78,13 @@ def compile_code_to_module(
         raise
 
 
-def get_all_nodes(node: AudioNode) -> list[AudioNode]:
-    def _get_all_nodes(node: AudioNode, nodes: set[AudioNode]):
-        nodes.add(node)
-        for p in node.parents():
-            if p not in nodes:
-                _get_all_nodes(p, nodes)
-    nodes = set()
-    _get_all_nodes(node, nodes)
-    return list(nodes)
+def _collect_nodes(node: AudioNode, nodes: list[AudioNode], seen: set[AudioNode]):
+    if node in seen:
+        return
+    seen.add(node)
+    for v in node.parents():
+        _collect_nodes(v, nodes, seen)
+    nodes.append(node)
 
 
 @dataclasses.dataclass
@@ -51,37 +92,41 @@ class NodeCode:
     code: str
     state_vars_f32: dict[str, float]
     state_vars_i64: dict[str, int]
-    state_vars_buffer: dict[str, int]
+    state_vars_buffer: dict[str, np.ndarray]
     const_vars: dict[str, Any]
 
 
 def get_node_code(output_node: AudioNode) -> NodeCode:
-    nodes = get_all_nodes(output_node)
+    nodes: list[AudioNode] = []
+    seen = set()
+    _collect_nodes(output_node, nodes, seen)
+
     state_vars: dict[str, VariableType] = {}
     const_vars: dict[str, Any] = {}
+    node_statements: list[ast.stmt] = []
+
     for node in nodes:
-        for name, value in node.state_vars().items():
+        code = node.get_code()
+        node_statements.extend(code.statements)
+
+        for name, value in code.state_vars.items():
             if name in state_vars:
                 raise ValueError(f"Duplicate state variable '{name}' from node {node}")
             state_vars[name] = value
-        for name, value in node.constant_vars().items():
-            if name in const_vars:
-                raise ValueError(f"Duplicate constant variable '{name}' from node {node}")
-            const_vars[name] = value
 
     state_vars_f32: dict[str, float] = {}
     state_vars_i64: dict[str, int] = {}
-    state_vars_buffer: dict[str, int] = {}
+    state_vars_buffer: dict[str, np.ndarray] = {}
     for name in sorted(state_vars):
         value = state_vars[name]
         if isinstance(value, float):
             state_vars_f32[name] = value
         elif isinstance(value, int):
             state_vars_i64[name] = value
-        elif isinstance(state_vars[name], (tuple, list)) and state_vars[name] and isinstance(state_vars[name][0], int):
+        elif isinstance(value, np.ndarray):
             if name in const_vars:
                 raise ValueError(f"state_vars '{name}' duplicates name in const_vars")
-            state_vars_buffer[name] = value[0]
+            state_vars_buffer[name] = value
         else:
             raise TypeError(f"Invalid type in state_vars['{name}']: {type(value).__name__}")
 
@@ -120,7 +165,12 @@ def get_node_code(output_node: AudioNode) -> NodeCode:
                 extra_output_state_code.append(f"{n} = {node.output_name}")
     extra_output_state_code = "\n".join(extra_output_state_code)
 
-    proc_code = output_node.gen_code(set())
+    module = ast.Module(body=node_statements, type_ignores=[])
+    ast.fix_missing_locations(module)
+    out_expr = ast.fix_missing_locations(ast.Expression(output_node.output_expr()))
+    proc_code = ast.unparse(module)
+    out_expr = ast.unparse(out_expr)
+
     if extra_output_state_code:
         proc_code = f"{proc_code}\n{extra_output_state_code}"
 
@@ -130,7 +180,7 @@ for channel in range(num_channels):
 {textwrap.indent(state_in_code, "    ")}
     for frame in range(num_frames):
 {textwrap.indent(proc_code, "        ")}
-        output[channel, frame] = {output_node.output_name}
+        output[channel, frame] = {out_expr}
 {textwrap.indent(state_out_code, "    ")}
 """)
 

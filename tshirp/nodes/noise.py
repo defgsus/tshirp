@@ -18,6 +18,12 @@ class Random(AudioNode):
     """
     Generates random numbers in the range [0, 1] whenever triggered.
     """
+    trigger: Parameter
+    seed: Parameter
+    state: State
+    value: State
+    triggered: State
+
     def __init__(
             self,
             trigger: AudioNode | None = None,
@@ -34,46 +40,26 @@ class Random(AudioNode):
         check_seed(seed)
         self.trigger = trigger or self._current_trigger()
         self.seed = seed
+        self.state = self.seed if isinstance(self.seed, int) else 0
+        self.value = 0.
+        self.triggered = 0
 
-    def state_vars(self) -> dict[str, VariableType]:
-        return {
-            f"random_state_{self.id}": self.seed if isinstance(self.seed, int) else 0,
-            f"random_value_{self.id}": 0.,
-            f"random_triggered_{self.id}": 0,
-        }
-
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        state = f"random_state_{self.id}"
-        value = f"random_value_{self.id}"
-        triggered = f"random_triggered_{self.id}"
-
-        lines = []
-        trigger = get_value(self.trigger, lookup, lines)
-
-        state_init = ""
-        if isinstance(self.seed, AudioNode):
-            seed = get_value(self.seed, lookup, lines)
-            state_init = f"""
-    if {state} == 0:
-        {state} = np.int64({seed})
-"""
-        lines.append(f"""
-if {triggered} == 0 and {trigger} > 0.:
-    {triggered} = 1{state_init}
-    {state} ^= {state} >> np.uint64(12)
-    {state} ^= {state} << np.uint64(25)
-    {state} ^= {state} >> np.uint64(27)
-    r = {state} * np.uint64(2685821657736338717)  # xorshift64*
-    {value} = (r >> np.uint64(11)) * (1.0 / 9007199254740992.0) + .5
-elif {triggered} != 0 and {trigger} <= 0.:
-    {triggered} = 0
-{self.output_name} = {value}
-""".strip())
-        return "\n".join(lines)
+    def __call__(self):
+        if self.triggered == 0 and self.trigger > 0.:
+            self.triggered = 1
+            if self.state == 0:
+                self.state = np.int64(self.seed)
+            self.state ^= self.state >> np.uint64(12)
+            self.state ^= self.state << np.uint64(25)
+            self.state ^= self.state >> np.uint64(27)
+            r = self.state * np.uint64(2685821657736338717)
+            self.value = (r >> np.uint64(11)) * (1.0 / 9007199254740992.0) + .5
+        elif self.triggered != 0 and self.trigger <= 0.:
+            self.triggered = 0
+        self.output = self.value
 
 
-class RandomAt(AudioNode):
+class RandomAt(Random):
     """
     Generates random numbers in the range [0, 1] whenever triggered, then returns to zero
     """
@@ -89,52 +75,28 @@ class RandomAt(AudioNode):
         :param seed: either and int value or an AudioNode.
             In case of an AudioNode, the seed is assigned during the first generated sample
         """
-        super().__init__()
-        check_seed(seed)
-        self.trigger = trigger or self._current_trigger()
-        self.seed = seed
+        super().__init__(trigger, seed)
 
-    def state_vars(self) -> dict[str, VariableType]:
-        return {
-            f"random_state_{self.id}": self.seed if isinstance(self.seed, int) else 0,
-            f"random_value_{self.id}": 0.,
-            f"random_triggered_{self.id}": 0,
-        }
-
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        state = f"random_state_{self.id}"
-        value = f"random_value_{self.id}"
-        triggered = f"random_triggered_{self.id}"
-
-        lines = []
-        trigger = get_value(self.trigger, lookup, lines)
-
-        state_init = ""
-        if isinstance(self.seed, AudioNode):
-            seed = get_value(self.seed, lookup, lines)
-            state_init = f"""
-    if {state} == 0:
-        {state} = np.int64({seed})
-"""
-        lines.append(f"""
-if {triggered} == 0 and {trigger} > 0.:
-    {triggered} = 1{state_init}
-    {state} ^= {state} >> np.uint64(12)
-    {state} ^= {state} << np.uint64(25)
-    {state} ^= {state} >> np.uint64(27)
-    r = {state} * np.uint64(2685821657736338717)  # xorshift64*
-    {value} = (r >> np.uint64(11)) * (1.0 / 9007199254740992.0) + .5
-else:
-    if {trigger} <= 0:
-        {triggered} = 0
-    {value} = 0
-{self.output_name} = {value}
-""".strip())
-        return "\n".join(lines)
+    def __call__(self):
+        if self.triggered == 0 and self.trigger > 0.:
+            self.triggered = 1
+            if self.state == 0:
+                self.state = np.int64(self.seed)
+            self.state ^= self.state >> np.uint64(12)
+            self.state ^= self.state << np.uint64(25)
+            self.state ^= self.state >> np.uint64(27)
+            r = self.state * np.uint64(2685821657736338717)
+            self.value = (r >> np.uint64(11)) * (1.0 / 9007199254740992.0) + .5
+        else:
+            if self.triggered != 0 and self.trigger <= 0.:
+                self.triggered = 0
+            self.value = 0.
+        self.output = self.value
 
 
 class Noise(AudioNode):
+    seed: Parameter
+    state: State
 
     def __init__(
             self,
@@ -149,35 +111,30 @@ class Noise(AudioNode):
         super().__init__()
         check_seed(seed)
         self.seed = seed
+        self.state = self.seed if isinstance(self.seed, int) else 0
 
-    def state_vars(self) -> dict[str, VariableType]:
-        return {
-            f"noise_{self.id}": self.seed if isinstance(self.seed, int) else 0,
-        }
-
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        state = f"noise_{self.id}"
-
-        lines = []
-        state_init = ""
-        if isinstance(self.seed, AudioNode):
-            seed = get_value(self.seed, lookup, lines)
-            state_init = f"""
-if {state} == 0:
-    {state} = np.int64({seed})
-"""
-        lines.append(f"""{state_init}
-{state} ^= {state} >> np.uint64(12)
-{state} ^= {state} << np.uint64(25)
-{state} ^= {state} >> np.uint64(27)
-r = {state} * np.uint64(2685821657736338717)  # xorshift64*
-{self.output_name} = (r >> np.uint64(11)) * (2.0 / 9007199254740992.0)  
-""".strip())
-        return "\n".join(lines)
+    def __call__(self):
+        if self.state == 0:
+            self.state = np.int64(self.seed)
+        self.state ^= self.state >> np.uint64(12)
+        self.state ^= self.state << np.uint64(25)
+        self.state ^= self.state >> np.uint64(27)
+        r = self.state * np.uint64(2685821657736338717)
+        self.output = (r >> np.uint64(11)) * (2.0 / 9007199254740992.0)
 
 
 class SmoothNoise(AudioNode):
+    freq: Parameter
+    seed: Parameter
+    interpol: Parameter
+    slope: Parameter
+
+    state: State
+    phase: State
+    a: State
+    b: State
+
+    INTERPOLATIONS = ["step", "linear", "cubic", "quintic", "heptic"]
 
     def __init__(
             self,
@@ -201,62 +158,42 @@ class SmoothNoise(AudioNode):
         self.slopes = slopes
         if self.slopes and self.interpolation == "step":
             warnings.warn(f"interpolation='step' and slopes=True does not really work in {self}")
+        if self.interpolation not in self.INTERPOLATIONS:
+            raise ValueError(f"Unknown interpolation '{self.interpolation}'")
+        self.slope = int(self.slopes)
+        self.interpol = self.INTERPOLATIONS.index(self.interpolation)
+        self.state = self.seed if isinstance(self.seed, int) else 0
+        self.phase = 1.
+        self.a = 0.
+        self.b = 0.
 
-    def state_vars(self) -> dict[str, VariableType]:
-        return {
-            f"perlin_noise_state_{self.id}": self.seed if isinstance(self.seed, int) else 0,
-            f"perlin_noise_phase_{self.id}": 1.,
-            f"perlin_noise_a_{self.id}": 0.,
-            f"perlin_noise_b_{self.id}": 0.,
-        }
+    def __call__(self):
+        t = self.phase
+        if self.interpol == 0:
+            f = 0.
+        elif self.interpol == 1:
+            f = t
+        elif self.interpol == 2:
+            f = t * t * (3.0 - 2.0 * t)
+        elif self.interpol == 3:
+            f = t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+        else: #if self.interpol == 4:
+            f = t * t * t * t * (35.0 + t * (-84.0 + t * (70.0 - 20.0 * t)))
 
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        state = f"perlin_noise_state_{self.id}"
-        phase = f"perlin_noise_phase_{self.id}"
-        a = f"perlin_noise_a_{self.id}"
-        b = f"perlin_noise_b_{self.id}"
-        lines = []
-        freq = get_value(self.freq, lookup, lines)
-        if self.interpolation == "step":
-            interpol_eq = "0."
-        elif self.interpolation == "linear":
-            interpol_eq = "t"
-        elif self.interpolation == "cubic":
-            interpol_eq = "t * t * (3.0 - 2.0 * t)"
-        elif self.interpolation == "quintic":
-            interpol_eq = "t * t * t * (t * (t * 6.0 - 15.0) + 10.0)"
-        elif self.interpolation == "heptic":
-            interpol_eq = "t * t * t * t * (35.0 + t * (-84.0 + t * (70.0 - 20.0 * t)))"
+        if self.slope:
+            self.output = 2. * ((1. - f) * (self.a * t) + f * self.b * (t - 1.))
         else:
-            raise ValueError(f"Invalid interpolation '{self.interpolation}'")
+            self.output = self.a + (self.b - self.a) * f
 
-        if self.slopes:
-            output_eq = f"2. * ((1. - f) * ({a} * t) + f * {b} * (t - 1.))"
-        else:
-            output_eq = f"({a} + ({b} - {a}) * f)"
-
-        state_init = ""
-        if isinstance(self.seed, AudioNode):
-            seed = get_value(self.seed, lookup, lines)
-            state_init = f"""
-    if {state} == 0:
-        {state} = np.int64({seed})
-"""
-
-        lines.append(f"""
-t = {phase}
-f = {interpol_eq}   
-{self.output_name} = {output_eq} 
-{phase} += max(0., {freq}) / sample_rate
-while {phase} >= 1.0:
-    {phase} -= 1.0
-    {a} = {b}{state_init}
-    {state} ^= {state} >> np.uint64(12)
-    {state} ^= {state} << np.uint64(25)
-    {state} ^= {state} >> np.uint64(27)
-    r = {state} * np.uint64(2685821657736338717)  # xorshift64*
-    {b} = (r >> np.uint64(11)) * (2.0 / 9007199254740992.0) 
-""".strip())
-        return "\n".join(lines)
+        self.phase += max(0., self.freq) / self.sample_rate
+        while self.phase >= 1.0:
+            self.phase -= 1.0
+            self.a = self.b
+            if self.state == 0:
+                self.state = self.seed
+            self.state ^= self.state >> np.uint64(12)
+            self.state ^= self.state << np.uint64(25)
+            self.state ^= self.state >> np.uint64(27)
+            r = self.state * np.uint64(2685821657736338717)
+            self.b = (r >> np.uint64(11)) * (2.0 / 9007199254740992.0)
 

@@ -72,7 +72,7 @@ class TestRandom(TestBase):
 
     def test_random_multichan_separate(self):
         rnd = Random(Pulse(8), seed=1 + Channel())
-        node = Oscillator(8 + 8*rnd)
+        node = Sin(8 + 8*rnd)
         engine = AudioEngine(node / 2, num_channels=2)
         self.assert_audio(engine.generate(1.), [
             ".....................##..................##....##...............................",

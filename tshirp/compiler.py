@@ -14,6 +14,9 @@ from sympy.codegen.cfunctions import isinf
 
 from .nodes import *
 
+def node_var_name(node: AudioNode, name: str) -> str:
+    return f"{name}_{node.id}"
+
 
 class CodeRewriter(ast.NodeTransformer):
     def __init__(self, node: AudioNode):
@@ -26,7 +29,7 @@ class CodeRewriter(ast.NodeTransformer):
     def var_name(self, n: str):
         if n in self.node_globals:
             return n
-        return f"{n}_{self.node.id}"
+        return node_var_name(self.node, n)
 
     def visit_Attribute(self, node: ast.Attribute):
         self.generic_visit(node)
@@ -167,10 +170,10 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
             state_vars_i64[name] = value
         elif isinstance(value, np.ndarray):
             if name in const_vars:
-                raise ValueError(f"state_vars '{name}' duplicates name in const_vars")
+                raise ValueError(f"state variable '{name}' duplicates name in const_vars")
             state_vars_buffer[name] = value
         else:
-            raise TypeError(f"Invalid type in state_vars['{name}']: {type(value).__name__}")
+            raise TypeError(f"Invalid type for state variable '{name}': {type(value).__name__}")
 
     state_in_code = "\n".join(itertools.chain(
         (

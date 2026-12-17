@@ -138,6 +138,9 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
                 raise ValueError(f"Duplicate state variable '{name}' from node {node}")
             state_vars[name] = value
 
+        for name in node._annotations(Constant):
+            const_vars[node_var_name(node, name)] = getattr(node, name)
+
     state_vars_f32: dict[str, float] = {}
     state_vars_i64: dict[str, int] = {}
     state_vars_buffer: dict[str, np.ndarray] = {}

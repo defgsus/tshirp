@@ -3,7 +3,8 @@ from .base import *
 
 class OscBase(AudioNode):
     freq: Parameter
-    phase: State
+    phase: Parameter
+    phase_state: State
 
     def __init__(
             self,
@@ -13,13 +14,15 @@ class OscBase(AudioNode):
         super().__init__()
         self.freq = freq
         self.phase = phase
+        self.phase_state = 0.
 
     def __call__(self):
-        self.phase += self.freq / self.sample_rate
-        if self.phase > 1.:
-            self.phase -= 1.
-        elif self.phase < -1.:
-            self.phase += 1.
+        self.phase_state += self.freq / self.sample_rate
+        if self.phase_state > 1.:
+            self.phase_state -= 1.
+        elif self.phase_state < -1.:
+            self.phase_state += 1.
+        phase = self.phase_state + self.phase
         self.calc_output()
 
     def calc_output(self):
@@ -28,26 +31,26 @@ class OscBase(AudioNode):
 
 class Sin(OscBase):
     def calc_output(self):
-        self.output = np.sin(self.phase * 2. * np.pi)
+        self.output = np.sin(phase * 2. * np.pi)
 
 
 class Saw(OscBase):
     def calc_output(self):
-        self.output = self.phase * 2. - 1.
+        self.output = phase * 2. - 1.
 
 
 class Tri(OscBase):
     def calc_output(self):
         self.output = (
-            self.phase * 4. - 1.
-            if self.phase <= .5 else
-            1. - (self.phase - .5) * 4.
+            phase * 4. - 1.
+            if phase <= .5 else
+            1. - (phase - .5) * 4.
         )
 
 
 class Square(OscBase):
     def calc_output(self):
-        self.output = 1. if self.phase <= .5 else -1.
+        self.output = 1. if phase <= .5 else -1.
 
 
 class Pulse(OscBase):
@@ -63,5 +66,5 @@ class Pulse(OscBase):
         self.width = width
 
     def calc_output(self):
-        self.output = 1. if self.phase <= self.width else 0.
+        self.output = 1. if phase <= self.width else 0.
 

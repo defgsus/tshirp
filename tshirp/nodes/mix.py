@@ -2,6 +2,7 @@ from .base import *
 
 
 class Mix(AudioNode):
+    nodes: Parameter
 
     def __init__(self, *nodes: AudioNode):
         super().__init__()
@@ -11,12 +12,10 @@ class Mix(AudioNode):
         nodes = ", ".join(repr(n) for n in self.nodes)
         return f"{self.__class__.__name__}({nodes})"
 
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        lines = []
+    def _ast_statements(self) -> list[ast.stmt]:
         values = []
         for node in self.nodes:
-            values.append(get_value(node, lookup, lines))
+            values.append(node.output_name)
         mix_stmt = " + ".join(values)
-        lines.append(f"{self.output_name} = {mix_stmt}")
-        return "\n".join(lines)
+        code = f"{self.output_name} = {mix_stmt}"
+        return ast.parse(code).body

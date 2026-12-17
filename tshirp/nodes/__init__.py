@@ -39,6 +39,7 @@ from .logic import (
     OnOff,
     SampleAndHold
 )
+from .mix import Mix
 from .noise import (
     Random,
     RandomAt,
@@ -56,12 +57,8 @@ from .osc import (
     Square,
     Tri,
 )
-
-"""
-from .mix import Mix
 from .wt import (
     Harmonics,
     HarmonicSaw,
     HarmonicSquare,
 )
-"""

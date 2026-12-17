@@ -7,7 +7,7 @@ import numpy as np
 import sounddevice
 
 from .nodes import AudioNode, AudioArray
-from .compiler import compile_node, NodeCode
+from .compiler import compile_node, KernelCode
 from .util import midi_to_freq
 
 

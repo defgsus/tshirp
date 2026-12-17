@@ -8,8 +8,17 @@ from .base import (
     State,
     VariableType,
 )
+from .channel import (
+    Channel,
+    NumChannels,
+)
 from .env import (
     Decay,
+)
+from .logic import (
+    Count,
+    OnOff,
+    SampleAndHold
 )
 from .op import (
     Op1Node,
@@ -17,14 +26,13 @@ from .op import (
 )
 from .osc import (
     Pulse,
+    Saw,
     Sin,
+    Square,
+    Tri,
 )
 
 """
-from .channel import (
-    Channel,
-    NumChannels,
-)
 from .control import (
     NoteOn,
     NoteFreq,
@@ -40,11 +48,6 @@ from .env import (
 )
 from .fb import (
     Feedback,
-)
-from .logic import (
-    Count,
-    OnOff,
-    SampleAndHold
 )
 from .filter import (
     Filter,

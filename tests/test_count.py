@@ -29,13 +29,13 @@ class TestCount(TestBase):
         )
 
     def test_count_start_node(self):
-        node = Count(trigger=OnOff(), start=Oscillator(0) + 5)
+        node = Count(trigger=OnOff(), start=Sin(0) + 5)
         self.assert_audio_equal(
             [6, 6, 7, 7, 8, 8, 9, 9, 10, 10],
             AudioEngine(node).generate(10, clip=False)
         )
 
-        node = Count(trigger=1-OnOff(), start=Oscillator(0) + 5)
+        node = Count(trigger=1-OnOff(), start=Sin(0) + 5)
         self.assert_audio_equal(
             [5, 6, 6, 7, 7, 8, 8, 9, 9, 10],
             AudioEngine(node).generate(10, clip=False)

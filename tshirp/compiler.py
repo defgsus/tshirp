@@ -4,11 +4,13 @@ import itertools
 import sys
 import textwrap
 import ast
+import inspect
 import importlib.util
 from pathlib import Path
 from typing import Any, Callable
 
 import numpy as np
+from sympy.codegen.cfunctions import isinf
 
 from .nodes import *
 
@@ -37,7 +39,7 @@ class CodeRewriter(ast.NodeTransformer):
         if isinstance(value, AudioNode):
             if is_write:
                 raise SyntaxError(f"Cannot assign to input self.{name}")
-            return value.output_expr()
+            return ast.Name(id=value.output_name, ctx=ast.Load())
 
         else:
             if name in self.node_params:
@@ -54,7 +56,23 @@ class CodeRewriter(ast.NodeTransformer):
                 node,
             )
 
+    def visit_Expr(self, node: ast.Expr):
+        if isinstance(node.value, ast.Call):
+            if node.value.func.value.id == "self":
+                func_name = node.value.func.attr
+                code = get_node_code(self.node, func_name)
+                self.state_variables.update(code.state_vars)
+                return code.statements
 
+        self.generic_visit(node)
+        return node
+
+    def visit_Call(self, node: ast.Call):
+        if hasattr(node.func, "value") and node.func.value.id == "self":
+            if any(vars(node.func.args).values()):
+                raise SyntaxError(f"Sorry, only calls to self.method() without arguments allowed in {node}")
+        self.generic_visit(node)
+        return node
 
 
 def compile_code_to_module(
@@ -88,7 +106,13 @@ def _collect_nodes(node: AudioNode, nodes: list[AudioNode], seen: set[AudioNode]
 
 
 @dataclasses.dataclass
-class NodeCode:
+class NodeCodeAST:
+    statements: list[ast.stmt]
+    state_vars: dict[str, int | float]
+
+
+@dataclasses.dataclass
+class KernelCode:
     code: str
     state_vars_f32: dict[str, float]
     state_vars_i64: dict[str, int]
@@ -96,7 +120,25 @@ class NodeCode:
     const_vars: dict[str, Any]
 
 
-def get_node_code(output_node: AudioNode) -> NodeCode:
+def get_node_code(node: AudioNode, func_name: str = "__call__") -> NodeCodeAST:
+    statements = node._ast_statements()
+    state_vars = {}
+    if not statements:
+        src = textwrap.dedent(inspect.getsource(getattr(type(node), func_name)))
+        rewriter = CodeRewriter(node)
+        fn = ast.parse(src).body[0]
+        fn = rewriter.visit(fn)
+        state_vars = rewriter.state_variables
+
+        statements.extend(fn.body)
+
+    return NodeCodeAST(
+        statements=statements,
+        state_vars=state_vars,
+    )
+
+
+def get_kernel_code(output_node: AudioNode) -> KernelCode:
     nodes: list[AudioNode] = []
     seen = set()
     _collect_nodes(output_node, nodes, seen)
@@ -106,7 +148,7 @@ def get_node_code(output_node: AudioNode) -> NodeCode:
     node_statements: list[ast.stmt] = []
 
     for node in nodes:
-        code = node.get_code()
+        code = get_node_code(node)
         node_statements.extend(code.statements)
 
         for name, value in code.state_vars.items():
@@ -167,7 +209,9 @@ def get_node_code(output_node: AudioNode) -> NodeCode:
 
     module = ast.Module(body=node_statements, type_ignores=[])
     ast.fix_missing_locations(module)
-    out_expr = ast.fix_missing_locations(ast.Expression(output_node.output_expr()))
+    out_expr = ast.fix_missing_locations(ast.Expression(
+        ast.Name(id=output_node.output_name, ctx=ast.Load())
+    ))
     proc_code = ast.unparse(module)
     out_expr = ast.unparse(out_expr)
 
@@ -209,7 +253,7 @@ def kernel(
 ):
 {textwrap.indent(proc_code, "    ")}
     """
-    return NodeCode(
+    return KernelCode(
         code=code,
         state_vars_f32=state_vars_f32,
         state_vars_i64=state_vars_i64,
@@ -218,7 +262,7 @@ def kernel(
     )
 
 
-def compile_node(node: AudioNode) -> tuple[Callable, NodeCode]:
-    code = get_node_code(node)
+def compile_node(node: AudioNode) -> tuple[Callable, KernelCode]:
+    code = get_kernel_code(node)
     return compile_code_to_module(code.code).kernel, code
 

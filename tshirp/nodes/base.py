@@ -1,7 +1,4 @@
 import ast
-import textwrap
-import inspect
-import dataclasses
 from typing import Any, Type
 
 import numpy.typing as npt
@@ -22,18 +19,13 @@ class State(Any):
     pass
 
 
-@dataclasses.dataclass
-class NodeCodeAST:
-    statements: list[ast.stmt]
-    state_vars: dict[str, int | float]
-
-
 static_id_counter: int = 0
 
 
 class AudioNode:
     sample_rate: Global
     channel: Global
+    num_channels: Global
 
     _trigger_stack: list["AudioNode"] = []
 
@@ -43,6 +35,7 @@ class AudioNode:
         self.id = static_id_counter
         self.sample_rate = 48000
         self.channel = 0
+        self.num_channels = 1
         self.output: float = 0.
         self._extra_output_state_vars: set[str] = set()
 
@@ -62,9 +55,6 @@ class AudioNode:
         """
         raise NotImplementedError
 
-    def parameters(self) -> list[str]:
-        return self._annotations(Parameter)
-
     def _annotations(self, cls: Type) -> list[str]:
         ret = []
         for c in self.__class__.mro():
@@ -74,19 +64,16 @@ class AudioNode:
                     ret.append(name)
         return ret
 
-    def output_expr(self) -> ast.expr:
-        return ast.Name(id=f"output_{self.id}", ctx=ast.Load())
+    def _ast_statements(self) -> list[ast.stmt]:
+        """
+        Override to create custom AST statements.
+        Default is handled by tshirp/compiler.py
+        """
+        return []
 
-    def get_code(self) -> NodeCodeAST:
-        from ..compiler import CodeRewriter
-        src = textwrap.dedent(inspect.getsource(type(self).__call__))
-        rewriter = CodeRewriter(self)
-        fn = ast.parse(src).body[0]
-        fn = rewriter.visit(fn)
-        return NodeCodeAST(
-            statements=fn.body,
-            state_vars=rewriter.state_variables,
-        )
+    @property
+    def output_name(self) -> str:
+        return f"output_{self.id}"
 
     def parents(self) -> "list[AudioNode]":
         """
@@ -109,14 +96,6 @@ class AudioNode:
                             ret.append(v)
                             ret_set.add(v)
         return ret
-
-    def to_code(self) -> str:
-        """
-        Little debugging helper that returns the generated code
-        """
-        from ..compiler import get_node_code
-        code = get_node_code(self)
-        return code.code
 
     def _add_output_state(self, name: str):
         """

@@ -5,13 +5,13 @@ class Channel(AudioNode):
     """
     Represents the current channel as number
     """
-    def gen_code(self, lookup: set[AudioNode]) -> str:
-        return f"{self.output_name} = channel"
+    def __call__(self):
+        self.output = self.channel
 
 
 class NumChannels(AudioNode):
     """
     Represents the current number of channels as number
     """
-    def gen_code(self, lookup: set[AudioNode]) -> str:
-        return f"{self.output_name} = num_channels"
+    def __call__(self):
+        self.output = self.num_channels

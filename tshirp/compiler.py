@@ -3,87 +3,159 @@ import hashlib
 import itertools
 import sys
 import textwrap
+import ast
+import inspect
 import importlib.util
-from multiprocessing.managers import Value
 from pathlib import Path
 from typing import Any, Callable
 
 import numpy as np
-from sympy.liealgebras.type_e import TypeE
+from sympy.codegen.cfunctions import isinf
+from sympy.utilities.misc import func_name
 
-from .nodes import AudioNode, VariableType, AudioArray
+from .nodes import *
 
-
-def compile_code_to_module(
-        src: str,
-        path: str|Path = Path(__file__).parent / ".cache",
-):
-    h = hashlib.sha1(src.encode()).hexdigest()[:16]
-    module_name = f"source_{h}"
-    filename = Path(path) / f"{module_name}.py"
-    filename.parent.mkdir(parents=True, exist_ok=True)
-    filename.write_text(src)
-
-    spec = importlib.util.spec_from_file_location(module_name, filename)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = mod
-    try:
-        spec.loader.exec_module(mod)
-        return mod
-    except:
-        sys.modules.pop(module_name, None)
-        raise
+def node_var_name(node: AudioNode, name: str) -> str:
+    return f"{name}_{node.id}"
 
 
-def get_all_nodes(node: AudioNode) -> list[AudioNode]:
-    def _get_all_nodes(node: AudioNode, nodes: set[AudioNode]):
-        nodes.add(node)
-        for p in node.parents():
-            if p not in nodes:
-                _get_all_nodes(p, nodes)
-    nodes = set()
-    _get_all_nodes(node, nodes)
-    return list(nodes)
+class CompileError(Exception):
+    pass
+
+
+class CodeRewriter(ast.NodeTransformer):
+    def __init__(self, node: AudioNode):
+        self.node = node
+        self.node_globals = self.node._annotations(Global)
+        self.node_params = self.node._annotations(Parameter)
+        self.node_states = self.node._annotations(State)
+        self.state_variables: dict[str, int | float] = {}
+
+    def var_name(self, n: str):
+        if n in self.node_globals:
+            return n
+        return node_var_name(self.node, n)
+
+    def visit_Attribute(self, node: ast.Attribute):
+        self.generic_visit(node)
+        if not (isinstance(node.value, ast.Name) and node.value.id == "self"):
+            return node
+
+        name = node.attr
+        value = getattr(self.node, name, None)
+        is_write = isinstance(node.ctx, ast.Store)
+        if isinstance(value, AudioNode):
+            if is_write:
+                raise CompileError(f"Cannot assign to input self.{name}")
+            return ast.Name(id=value.output_name, ctx=ast.Load())
+
+        else:
+            if name in self.node_params:
+                if is_write:
+                    raise CompileError(f"Cannot assign to parameter self.{name}")
+                return ast.Constant(value)
+
+            var_name = self.var_name(name)
+            if name in self.node_states:
+                self.state_variables[var_name] = value
+
+            return ast.copy_location(
+                ast.Name(id=var_name, ctx=node.ctx),
+                node,
+            )
+
+    def visit_Expr(self, node: ast.Expr):
+        if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
+            if node.value.func.value.id == "self":
+                func_name = node.value.func.attr
+                if hasattr(node.value, "args") and any(node.value.args):
+                    raise CompileError(f"Sorry, only calls to self.{func_name}() without arguments allowed in {self.node}")
+                code = get_node_code(self.node, func_name)
+                self.state_variables.update(code.state_vars)
+                return code.statements
+
+        self.generic_visit(node)
+        return node
+
+
+def _collect_nodes(node: AudioNode, nodes: list[AudioNode], seen: set[AudioNode]):
+    if node in seen:
+        return
+    seen.add(node)
+    for v in node.parents():
+        _collect_nodes(v, nodes, seen)
+    nodes.append(node)
 
 
 @dataclasses.dataclass
-class NodeCode:
+class NodeCodeAST:
+    statements: list[ast.stmt]
+    state_vars: dict[str, int | float]
+
+
+@dataclasses.dataclass
+class KernelCode:
     code: str
     state_vars_f32: dict[str, float]
     state_vars_i64: dict[str, int]
-    state_vars_buffer: dict[str, int]
+    state_vars_buffer: dict[str, np.ndarray]
     const_vars: dict[str, Any]
 
 
-def get_node_code(output_node: AudioNode) -> NodeCode:
-    nodes = get_all_nodes(output_node)
+def get_node_code(node: AudioNode, func_name: str = "__call__") -> NodeCodeAST:
+    statements = node._ast_statements()
+    state_vars = {}
+    if not statements:
+        src = textwrap.dedent(inspect.getsource(getattr(type(node), func_name)))
+        rewriter = CodeRewriter(node)
+        fn = ast.parse(src).body[0]
+        fn = rewriter.visit(fn)
+        state_vars = rewriter.state_variables
+
+        statements.extend(fn.body)
+
+    return NodeCodeAST(
+        statements=statements,
+        state_vars=state_vars,
+    )
+
+
+def get_kernel_code(output_node: AudioNode) -> KernelCode:
+    nodes: list[AudioNode] = []
+    seen = set()
+    _collect_nodes(output_node, nodes, seen)
+
     state_vars: dict[str, VariableType] = {}
     const_vars: dict[str, Any] = {}
+    node_statements: list[ast.stmt] = []
+
     for node in nodes:
-        for name, value in node.state_vars().items():
+        code = get_node_code(node)
+        node_statements.extend(code.statements)
+
+        for name, value in code.state_vars.items():
             if name in state_vars:
                 raise ValueError(f"Duplicate state variable '{name}' from node {node}")
             state_vars[name] = value
-        for name, value in node.constant_vars().items():
-            if name in const_vars:
-                raise ValueError(f"Duplicate constant variable '{name}' from node {node}")
-            const_vars[name] = value
+
+        for name in node._annotations(Constant):
+            const_vars[node_var_name(node, name)] = getattr(node, name)
 
     state_vars_f32: dict[str, float] = {}
     state_vars_i64: dict[str, int] = {}
-    state_vars_buffer: dict[str, int] = {}
+    state_vars_buffer: dict[str, np.ndarray] = {}
     for name in sorted(state_vars):
         value = state_vars[name]
         if isinstance(value, float):
             state_vars_f32[name] = value
         elif isinstance(value, int):
             state_vars_i64[name] = value
-        elif isinstance(state_vars[name], (tuple, list)) and state_vars[name] and isinstance(state_vars[name][0], int):
+        elif isinstance(value, np.ndarray):
             if name in const_vars:
-                raise ValueError(f"state_vars '{name}' duplicates name in const_vars")
-            state_vars_buffer[name] = value[0]
+                raise CompileError(f"state variable '{name}' duplicates name in const_vars")
+            state_vars_buffer[name] = value
         else:
-            raise TypeError(f"Invalid type in state_vars['{name}']: {type(value).__name__}")
+            raise CompileError(f"Invalid type for state variable '{name}': {type(value).__name__}")
 
     state_in_code = "\n".join(itertools.chain(
         (
@@ -116,11 +188,18 @@ def get_node_code(output_node: AudioNode) -> NodeCode:
         if node._extra_output_state_vars:
             for n in sorted(node._extra_output_state_vars):
                 if n in extra_output_names:
-                    raise ValueError(f"Duplicate extra output variable '{n}' for node {node}")
+                    raise CompileError(f"Duplicate extra output variable '{n}' for node {node}")
                 extra_output_state_code.append(f"{n} = {node.output_name}")
     extra_output_state_code = "\n".join(extra_output_state_code)
 
-    proc_code = output_node.gen_code(set())
+    module = ast.Module(body=node_statements, type_ignores=[])
+    ast.fix_missing_locations(module)
+    out_expr = ast.fix_missing_locations(ast.Expression(
+        ast.Name(id=output_node.output_name, ctx=ast.Load())
+    ))
+    proc_code = ast.unparse(module)
+    out_expr = ast.unparse(out_expr)
+
     if extra_output_state_code:
         proc_code = f"{proc_code}\n{extra_output_state_code}"
 
@@ -130,9 +209,9 @@ for channel in range(num_channels):
 {textwrap.indent(state_in_code, "    ")}
     for frame in range(num_frames):
 {textwrap.indent(proc_code, "        ")}
-        output[channel, frame] = {output_node.output_name}
+        output[channel, frame] = {out_expr}
 {textwrap.indent(state_out_code, "    ")}
-""")
+""").strip()
 
     constants = ""
     buffers = ""
@@ -158,8 +237,8 @@ def kernel(
     sample_rate: int{constants}{buffers}
 ):
 {textwrap.indent(proc_code, "    ")}
-    """
-    return NodeCode(
+    """.strip()
+    return KernelCode(
         code=code,
         state_vars_f32=state_vars_f32,
         state_vars_i64=state_vars_i64,
@@ -168,7 +247,28 @@ def kernel(
     )
 
 
-def compile_node(node: AudioNode) -> tuple[Callable, NodeCode]:
-    code = get_node_code(node)
+def compile_code_to_module(
+        src: str,
+        path: str|Path = Path(__file__).parent / ".cache",
+):
+    h = hashlib.sha1(src.encode()).hexdigest()[:32]
+    module_name = f"source_{h}"
+    filename = Path(path) / f"{module_name}.py"
+    filename.parent.mkdir(parents=True, exist_ok=True)
+    filename.write_text(src)
+
+    spec = importlib.util.spec_from_file_location(module_name, filename)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = mod
+    try:
+        spec.loader.exec_module(mod)
+        return mod
+    except:
+        sys.modules.pop(module_name, None)
+        raise
+
+
+def compile_node(node: AudioNode) -> tuple[Callable, KernelCode]:
+    code = get_kernel_code(node)
     return compile_code_to_module(code.code).kernel, code
 

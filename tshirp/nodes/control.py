@@ -8,9 +8,8 @@ class NoteOn(AudioNode):
     ):
         super().__init__()
 
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        return f"{self.output_name} = notes[channel, frame, 0]"
+    def __call__(self):
+        self.output = self.notes[self.channel, self.frame, 0]
 
     def __enter__(self):
         self._push_trigger(self)
@@ -21,22 +20,15 @@ class NoteOn(AudioNode):
 
 
 class NoteFreq(AudioNode):
+    value: State
 
     def __init__(
             self,
     ):
         super().__init__()
+        self.value = 0.
 
-    def state_vars(self) -> dict[str, VariableType]:
-        return {
-            f"note_freq_{self.id}": 0.,
-        }
-
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        freq_state = f"note_freq_{self.id}"
-        return f"""
-if notes[channel, frame, 0] > 0.:
-    {freq_state} = notes[channel, frame, 1]
-{self.output_name} = {freq_state}
-""".strip()
+    def __call__(self):
+        if self.notes[self.channel, self.frame, 0] > 0.:
+            self.value = self.notes[self.channel, self.frame, 1]
+        self.output = self.value

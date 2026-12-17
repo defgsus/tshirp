@@ -1,27 +1,48 @@
-from typing import Any
+import ast
+from typing import Any, Type
 
 import numpy.typing as npt
 import numpy as np
 
 
 AudioArray = npt.NDArray[np.float32]
-
 AudioArg = "int | float | AudioNode"
-
 VariableType = float | int | tuple[int] | list[int]
+
+class Global(Any):
+    pass
+class Constant(Any):
+    pass
+class Parameter(Any):
+    pass
+class State(Any):
+    pass
 
 
 static_id_counter: int = 0
 
 
 class AudioNode:
+    sample_rate: Global
+    channel: Global
+    frame: Global
+    num_channels: Global
+    num_frames: Global
+    notes: Global
 
     _trigger_stack: list["AudioNode"] = []
 
     def __init__(self):
         global static_id_counter
-        self.id = static_id_counter
         static_id_counter += 1
+        self.id = static_id_counter
+        self.sample_rate = 48000
+        self.channel = 0
+        self.frame = 0
+        self.num_channels = 1
+        self.num_frames = 1
+        self.notes = [[[0, 0]] * self.num_frames] * self.num_channels
+        self.output: float = 0.
         self._extra_output_state_vars: set[str] = set()
 
     def __repr__(self):
@@ -32,38 +53,33 @@ class AudioNode:
         )
         return f"{self.__class__.__name__}({args})"
 
-    def state_vars(self) -> dict[str, VariableType]:
+    def __call__(self):
         """
-        Override to register state variables.
-        Their type will be np.int64 for int, np.float32 for float, or np.ndarray[np.float32] for tuple[int]
-        :return: dict of unique name -> int | float | tuple[int]
+        Override to implement the functionality for this node.
+        Read constants, states, parameters.
+        Write result to self.output
         """
-        return {}
+        raise NotImplementedError
 
-    def constant_vars(self) -> dict[str, Any]:
-        """
-        Override to register constants (like numpy arrays) that are available in the code
-        """
-        return {}
+    def _annotations(self, cls: Type) -> list[str]:
+        ret = []
+        for c in self.__class__.mro():
+            annot = getattr(c, "__annotations__", {})
+            for name, typ in annot.items():
+                if issubclass(typ, cls) and name not in ret:
+                    ret.append(name)
+        return ret
 
-    def output_vars(self) -> list[str]:
+    def _ast_statements(self) -> list[ast.stmt]:
         """
-        Override to register more than one output variable
+        Override to create custom AST statements.
+        Default is handled by tshirp/compiler.py
         """
-        return [f"out_{self.__class__.__name__.lower()}_{self.id}"]
+        return []
 
     @property
     def output_name(self) -> str:
-        """
-        The default (first) output variable
-        """
-        return self.output_vars()[0]
-
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        """
-        Override to generate the code for this node
-        """
-        raise NotImplementedError
+        return f"output_{self.id}"
 
     def parents(self) -> "list[AudioNode]":
         """
@@ -86,14 +102,6 @@ class AudioNode:
                             ret.append(v)
                             ret_set.add(v)
         return ret
-
-    def to_code(self) -> str:
-        """
-        Little debugging helper that returns the generated code
-        """
-        from ..compiler import get_node_code
-        code = get_node_code(self)
-        return code.code
 
     def _add_output_state(self, name: str):
         """
@@ -209,18 +217,3 @@ class AudioNode:
     def __and__(self, other: AudioArg):
         from .op import Op2Node
         return Op2Node(self, "&", other)
-
-
-def get_value(value: "AudioArg | None", lookup: set[AudioNode], lines: list[str]) -> str:
-    """
-    Helper for AudioNode.gen_code() to convert a node to code and variable name
-    """
-    if value is None:
-        return None
-    if isinstance(value, AudioNode):
-        ret_value = value.output_name
-        if value not in lookup:
-            lines.append(value.gen_code(lookup))
-    else:
-        ret_value = repr(value)
-    return ret_value

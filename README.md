@@ -13,7 +13,7 @@ Play one second of a 100Hz sine wave:
 import time
 from tshirp import *
 
-node = Oscillator(freq=100.)
+node = Sin(freq=100.)
 
 with AudioEngine(node):
     time.sleep(1)
@@ -45,7 +45,7 @@ Nodes can be combined with math operators, and all float or int parameters can b
 
 
 ```python
-node = Oscillator(freq=Oscillator(4.) * 100. + 200.) * AttackDecay(0.1, 1., exp=4)
+node = Sin(freq=Sin(4.) * 100. + 200.) * AttackDecay(0.1, 1., exp=4)
 with AudioEngine(node):
     time.sleep(1.1)
 ```
@@ -67,7 +67,7 @@ sps = int(1_000_000 / took_time)
 print(f"{sps:,} samples/sec = {int(sps/engine.sample_rate):,} x realtime")
 ```
 
-    21,372,685 samples/sec = 484 x realtime
+    18,639,942 samples/sec = 422 x realtime
 
 
 The compiled kernels can render multiple channels at once, and note-on/off events are automatically assigned to the oldest used channel. The events are scheduled into the future by absolute seconds (float) or absolute sample position (int):
@@ -75,10 +75,9 @@ The compiled kernels can render multiple channels at once, and note-on/off event
 
 ```python
 node = (
-    Oscillator(
+    Saw(
         # set frequency from note-on event
         freq=NoteFreq(),
-        waveform="saw",
     ) 
     # trigger envelope by note-on event
     * AttackDecay(0.1, 2., trigger=NoteOn())
@@ -105,10 +104,10 @@ pattern = [
     "x.x.x.x.x.x.x.x.",
 ]
 nodes = [
-    Oscillator(50 + 200*AttackDecay(0.01, .3, trigger=NoteOn())) 
+    Sin(50 + 200*AttackDecay(0.01, .3, trigger=NoteOn())) 
         * AttackDecay(0.01, 2., exp=4, trigger=NoteOn()),
-    FilterBandpass(Noise(), 1000.) * AttackDecay(0.01, 1., exp=7, trigger=NoteOn()),
-    FilterBandpass(Noise(), 4000.) * AttackDecay(0.001, .1, exp=7,trigger=NoteOn()),
+    FilterBP(Noise(), 1000.) * AttackDecay(0.01, 1., exp=7, trigger=NoteOn()),
+    FilterBP(Noise(), 4000.) * AttackDecay(0.001, .1, exp=7,trigger=NoteOn()),
 ]
 engine = AudioEngine(*nodes)
 for node_idx, line in enumerate(pattern):
@@ -127,10 +126,129 @@ with engine:
 
 ## Development
 
-Render README.md and documentation:
+### Building new AudioNodes
+
+All nodes derive from `AudioNode`. The code for the audio kernel is specified in the `__call__` method. It is never directly called but instread parsed with python's AST parser and then inlined into the kernel. All parameter and state variables are replaced and the node's id is added to the name. 
+
+States--the values you want to reuse in the next sample calculation--must be annotated in the class with the `State` type and initialized in the constructor. They can be of type float, int or numpy ndarray.
+
+
+```python
+class MyNode(AudioNode):
+    # annotate all constructor parameters
+    param: Parameter
+    # annotate all state variables
+    state: State
+    
+    def __init__(self, param: AudioNode | float = 100.):
+        super().__init__()
+        # initialize parameter values
+        self.param = param
+        # initialize state values
+        self.state = 0.
+
+    def __call__(self):
+        # self.sample_rate is just a convenience attribute to make the code-checker happy
+        # it will later be a variable inside the kernel function
+        self.state = np.sin(self.state + self.param / self.sample_rate)
+        # local variables can be used freely
+        f = self.state * self.state
+        # writing to self.output stores the value for other nodes or the audio output
+        self.output = f
+
+# parameters can be ints, floats or other AudioNodes
+node = MyNode(100 + MyNode(200))
+
+# dump the kernel code
+from tshirp.compiler import get_kernel_code
+print(get_kernel_code(node).code)
+```
+
+    import numpy as np
+    import numpy.typing as npt
+    from numba import njit
+    
+    AudioArray = npt.NDArray[np.float32]
+    IntArray = npt.NDArray[np.int64]
+    
+    @njit(cache=True, fastmath=True)
+    def kernel(
+        output: AudioArray, 
+        state_f32: AudioArray, 
+        state_i64: IntArray, 
+        notes: AudioArray, 
+        sample_rate: int
+    ):
+        num_channels, num_frames = output.shape
+        for channel in range(num_channels):
+            state_36 = state_f32[channel, 0]
+            state_38 = state_f32[channel, 1]
+            for frame in range(num_frames):
+                state_36 = np.sin(state_36 + 200 / sample_rate)
+                f = state_36 * state_36
+                output_36 = f
+                output_37 = 100 + output_36
+                state_38 = np.sin(state_38 + output_37 / sample_rate)
+                f = state_38 * state_38
+                output_38 = f
+                output[channel, frame] = output_38
+            state_f32[channel, 0] = state_36
+            state_f32[channel, 1] = state_38
+
+
+The kernel calculates one sample block at a time. The size is defined with `AudioEngine(block_size=...)`. State variables are pulled from multi-channel arrays and stored back after the channel block has been processed. Parameter variables are replaced with constant values or the output variable of another AudioNode.
+
+Please note that method calls inside the `__call__` method are only allowed to `self` and only without any parameters or return values. The called method's body will be inlined as well, so you have access to preceding local variables and local variables inside the method are available after the call. This is useful to subclass nodes and specialize bits of functionality. 
+
+
+```python
+class MyNode(AudioNode):
+
+    def __call__(self):
+        f = np.random.uniform(-1., 1.)
+        self.calc_ff()
+        self.output = ff
+        
+    def calc_ff(self):
+        ff = f * f
+
+print(get_kernel_code(MyNode()).code)
+```
+
+    import numpy as np
+    import numpy.typing as npt
+    from numba import njit
+    
+    AudioArray = npt.NDArray[np.float32]
+    IntArray = npt.NDArray[np.int64]
+    
+    @njit(cache=True, fastmath=True)
+    def kernel(
+        output: AudioArray, 
+        state_f32: AudioArray, 
+        state_i64: IntArray, 
+        notes: AudioArray, 
+        sample_rate: int
+    ):
+        num_channels, num_frames = output.shape
+        for channel in range(num_channels):
+    
+            for frame in range(num_frames):
+                f = np.random.uniform(-1.0, 1.0)
+                ff = f * f
+                output_39 = ff
+                output[channel, frame] = output_39
+
+
+### Render README.md and documentation:
 ```
 pip install -r docs/notebooks/requirements.txt
 
 python docs/notebooks/export.py
 # use -e to execute the notebooks before exporting them
+```
+
+
+```python
+
 ```

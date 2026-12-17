@@ -1,70 +1,70 @@
-from typing import Literal
-
 from .base import *
 
 
-class Oscillator(AudioNode):
+class OscBase(AudioNode):
+    freq: Parameter
+    phase: Parameter
+    phase_state: State
 
     def __init__(
             self,
             freq: AudioArg,
             phase: AudioArg = 0.,
-            waveform: Literal["sin", "saw", "square"] = "sin",
     ):
         super().__init__()
         self.freq = freq
         self.phase = phase
-        self.waveform = waveform
+        self.phase_state = 0.
 
-    def state_vars(self) -> dict[str, VariableType]:
-        return {f"osc_phase_{self.id}": 0.}
+    def __call__(self):
+        self.phase_state += self.freq / self.sample_rate
+        if self.phase_state > 1.:
+            self.phase_state -= 1.
+        elif self.phase_state < -1.:
+            self.phase_state += 1.
+        phase = self.phase_state + self.phase
+        self.calc_output()
 
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        phase_name = f"osc_phase_{self.id}"
-        lines = []
-        freq_value = get_value(self.freq, lookup, lines)
-        phase_value = get_value(self.phase, lookup, lines)
-
-        if self.waveform == "sin":
-            func = f"np.sin(({phase_name} + {phase_value}) * np.pi * 2.)"
-        elif self.waveform == "saw":
-            func = f"{phase_name} * 2. - 1."
-        elif self.waveform == "square":
-            func = f"1. if {phase_name} > .5 else -1."
-        else:
-            raise ValueError(f"Invalid waveform '{self.waveform}'")
-
-        lines.append(f"{phase_name} += {freq_value} / sample_rate")
-        lines.append(f"if {phase_name} > 1.:")
-        lines.append(f"    {phase_name} -= 1.")
-        lines.append(f"{self.output_name} = {func}")
-        return "\n".join(lines)
+    def calc_output(self):
+        raise NotImplementedError
 
 
-class Pulse(AudioNode):
+class Sin(OscBase):
+    def calc_output(self):
+        self.output = np.sin(phase * 2. * np.pi)
+
+
+class Saw(OscBase):
+    def calc_output(self):
+        self.output = phase * 2. - 1.
+
+
+class Tri(OscBase):
+    def calc_output(self):
+        self.output = (
+            phase * 4. - 1.
+            if phase <= .5 else
+            1. - (phase - .5) * 4.
+        )
+
+
+class Square(OscBase):
+    def calc_output(self):
+        self.output = 1. if phase <= .5 else -1.
+
+
+class Pulse(OscBase):
+    width: Parameter
 
     def __init__(
             self,
             freq: AudioArg,
+            phase: AudioArg = 0.,
             width: AudioArg = 0.01,
     ):
-        super().__init__()
-        self.freq = freq
+        super().__init__(freq, phase)
         self.width = width
 
-    def state_vars(self) -> dict[str, VariableType]:
-        return {f"pulse_phase_{self.id}": 0.}
+    def calc_output(self):
+        self.output = 1. if phase <= self.width else 0.
 
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        phase = f"pulse_phase_{self.id}"
-        lines = []
-        freq = get_value(self.freq, lookup, lines)
-        width = get_value(self.width, lookup, lines)
-
-        lines.append(f"{phase} += {freq} / sample_rate")
-        lines.append(f"if {phase} > 1.:")
-        lines.append(f"    {phase} -= 1.")
-        lines.append(f"{self.output_name} = 1. if {phase} <= {width} else 0.")
-        return "\n".join(lines)

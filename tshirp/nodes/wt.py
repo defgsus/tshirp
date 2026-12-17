@@ -4,51 +4,35 @@ from .base import *
 
 
 class WavetableBase(AudioNode):
+    freq: Parameter
+    phase: Parameter
+    phase_state: State
+    table: Constant
 
     def __init__(
             self,
+            table: np.ndarray,
             freq: AudioArg,
             phase: AudioArg = 0.,
-            size: int = 4096,
     ):
         super().__init__()
         self.freq = freq
         self.phase = phase
-        self.size = int(size)
+        self.phase_state = 0.
+        self.table = table
 
-    @property
-    def table_name(self) -> str:
-        return f"{self.__class__.__name__}_table_{self.id}"
-
-    def state_vars(self) -> dict[str, VariableType]:
-        return {f"wt_phase_{self.id}": 0.}
-
-    def constant_vars(self) -> dict[str, Any]:
-        return {self.table_name: self.create_table()}
-
-    def create_table(self) -> AudioArray:
-        raise NotImplementedError
-
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        phase = f"wt_phase_{self.id}"
-        table = self.table_name
-        lines = []
-        freq = get_value(self.freq, lookup, lines)
-        phase_mod = get_value(self.phase, lookup, lines)
-
-        lines.append(f"""
-{phase} += {freq} / sample_rate
-if {phase} > 1.:
-    {phase} -= 1.
-p = ({phase} + {phase_mod}) * {self.size}
-idx = int(p)
-frac = p - idx 
-t1 = {table}[idx % {self.size}]
-t2 = {table}[(idx + 1) % {self.size}]
-{self.output_name} = t1 + (t2 - t1) * frac
-""".strip())
-        return "\n".join(lines)
+    def __call__(self):
+        self.phase_state += self.freq / self.sample_rate
+        if self.phase_state > 1.:
+            self.phase_state -= 1.
+        elif self.phase_state < -1.:
+            self.phase_state += 1.
+        p = (self.phase_state + self.phase) * self.table.shape[0]
+        idx = int(p)
+        frac = p - idx
+        t1 = self.table[idx % self.table.shape[0]]
+        t2 = self.table[(idx + 1) % self.table.shape[0]]
+        self.output = t1 + (t2 - t1) * frac
 
 
 class Harmonics(WavetableBase):
@@ -61,24 +45,22 @@ class Harmonics(WavetableBase):
             phases: Iterable[float] | None = None,
             size: int = 4096,
     ):
-        super().__init__(freq=freq, phase=phase, size=size)
-        self.harmonics: list[float] = list(harmonics)
         if phases is None:
-            phases = [0.] * len(self.harmonics)
+            phases = [0.] * len(harmonics)
         else:
             phases = list(phases)
-            if len(phases) != len(self.harmonics):
-                raise ValueError(f"Expected phases of length {len(self.harmonics)}, got {len(phases)}")
-        self.phases: list[float] = phases
+            if len(phases) != len(harmonics):
+                raise ValueError(f"Expected phases of length {len(harmonics)}, got {len(phases)}")
 
-    def create_table(self) -> AudioArray:
-        table = np.zeros(self.size, dtype=np.float64)
-        x = np.arange(self.size) / self.size
-        for freq, (amp, p) in enumerate(zip(self.harmonics, self.phases), start=1):
+        table = np.zeros(size, dtype=np.float64)
+        x = np.arange(size) / size
+        for f, (amp, p) in enumerate(zip(harmonics, phases), start=1):
             if amp:
-                table += amp * np.sin((x * freq + p) * np.pi * 2.)
+                table += amp * np.sin((x * f + p) * np.pi * 2.)
         table /= np.abs(table).max()
-        return table.astype(np.float32)
+
+        super().__init__(table=table, freq=freq, phase=phase)
+
 
 
 class HarmonicSquare(Harmonics):

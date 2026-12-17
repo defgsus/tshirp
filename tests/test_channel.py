@@ -4,7 +4,7 @@ from tests.base import *
 class TestChannel(TestBase):
 
     def test_channel(self):
-        node = Oscillator(1 + Channel())
+        node = Sin(1 + Channel())
         engine = AudioEngine(node / NumChannels(), num_channels=2)
         self.assert_audio(engine.generate(1.), [
             "................................................................................",

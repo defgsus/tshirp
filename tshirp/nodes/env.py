@@ -4,6 +4,11 @@ from .base import *
 
 
 class Decay(AudioNode):
+    decay: Parameter
+    exp: Parameter
+    trigger: Parameter
+    value: State
+    triggered: State
 
     def __init__(
             self,
@@ -14,48 +19,32 @@ class Decay(AudioNode):
         super().__init__()
         self.decay = decay
         self.exp = exp
-        self.trigger = trigger or self._current_trigger()
+        self.trigger = trigger or self._current_trigger() or 1.
+        self.value = 1.
+        self.triggered = 0
 
-    def state_vars(self) -> dict[str, VariableType]:
-        vars = {
-            f"decay_{self.id}": 1.,
-        }
-        if self.trigger is not None:
-            vars.update({
-                f"decay_state_{self.id}": 0,
-            })
-        return vars
+    def __call__(self):
+        if self.triggered == 0 and self.trigger > 0.:
+            self.value = 1.
+            self.triggered = 1
+        elif self.triggered != 0 and self.trigger <= 0.:
+            self.triggered = 0
 
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        lines = []
-        decay = get_value(self.decay, lookup, lines)
-        exp = get_value(self.exp, lookup, lines)
-        trigger = get_value(self.trigger, lookup, lines)
-        state_value = f"decay_{self.id}"
-        state_state = f"decay_state_{self.id}"
-        floor = "0.0001"
-
-        if trigger:
-            lines.append(f"""
-if {state_state} == 0 and {trigger} > 0.:
-    {state_value} = 1.
-    {state_state} = 1
-elif {state_state} == 1 and {trigger} <= 0.:
-    {state_state} = 0        
-""".strip())
-
-        lines.append(f"""
-{self.output_name} = {state_value} ** {exp}
-{state_value} -= (1./max(0.0001, {decay})) / sample_rate
-if {state_value} < {floor}:
-    {state_value} = 0.
-    {state_state} = 0
-""".strip())
-        return "\n".join(lines)
+        self.output = self.value ** self.exp
+        self.value -= (1. / max(0.0001, self.decay)) / self.sample_rate
+        if self.value < 0.0001:
+            self.value = 0.
 
 
 class AttackDecay(AudioNode):
+    attack: Parameter
+    decay: Parameter
+    exp: Parameter
+    trigger: Parameter
+
+    value: State
+    state: State
+    triggered: State
 
     def __init__(
             self,
@@ -68,58 +57,33 @@ class AttackDecay(AudioNode):
         self.attack = attack
         self.decay = decay
         self.exp = exp
-        self.trigger = trigger or self._current_trigger()
+        trigger = trigger or self._current_trigger()
+        self.trigger = trigger or 1.
+        self.triggered = 0 if trigger is None else 2
+        self.state = 0
+        self.value = 0.
 
-    def state_vars(self) -> dict[str, VariableType]:
-        vars = {
-            f"attack_decay_{self.id}": 1. if self.trigger is None else 0.,
-            f"attack_decay_state_{self.id}": 0 if self.trigger is None else 2,
-        }
-        if self.trigger is not None:
-            vars.update({
-                f"attack_decay_triggered_{self.id}": 0,
-            })
-        return vars
+    def __call__(self):
+        if self.triggered == 0 and self.trigger > 0.:
+            self.triggered = 1  # store triggered
+            self.state = 0  # start attack
+        elif self.triggered != 0 and self.trigger <= 0.:
+            self.triggered = 0
 
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        lines = []
-        attack = get_value(self.attack, lookup, lines)
-        decay = get_value(self.decay, lookup, lines)
-        trigger = get_value(self.trigger, lookup, lines)
-        exp = get_value(self.exp, lookup, lines)
-        state_value = f"attack_decay_{self.id}"
-        state_state = f"attack_decay_state_{self.id}"
-        state_triggered = f"attack_decay_triggered_{self.id}"
-        floor = "0.0001"
+        if self.state == 0:  # attack
+            self.value += (1. / max(0.0001, self.attack)) / self.sample_rate
+            self.output = 1. - (1. - self.value) ** self.exp
+            if self.value > 0.999:
+                self.value = 1.
+                self.state = 1
 
-        if trigger:
-            lines.append(f"""
-if {state_triggered} == 0 and {trigger} > 0.:
-    {state_triggered} = 1  # store triggered
-    if {state_state} != 0:
-        {state_value} = 1. - {state_value}  # from current level
-    {state_state} = 0      # start attack
-elif {state_triggered} == 1 and {trigger} <= 0.:
-    {state_triggered} = 0        
-""".strip())
-
-        lines.append(f"""
-if {state_state} == 0:  # attack
-    {state_value} -= (1./max(0.0001, {attack})) / sample_rate
-    {self.output_name} = 1. - {state_value} ** {exp}
-    if {state_value} < {floor}:
-        {state_value} = 1.
-        {state_state} = 1
-elif {state_state} == 1:  # decay
-    {self.output_name} = {state_value} ** {exp}
-    {state_value} -= (1./max(0.0001, {decay})) / sample_rate
-    if {state_value} < {floor}:
-        {state_value} = 0.
-        {state_state} = 2  # off
-else:
-    {self.output_name} = 0.
-""".strip())
-        return "\n".join(lines)
+        elif self.state == 1:  # decay
+            self.output = self.value ** self.exp
+            self.value -= (1. / max(0.0001, self.decay)) / self.sample_rate
+            if self.value < 0.0001:
+                self.value = 0.
+                self.state = 2  # off
+        else:
+            self.output = 0.
 
 AD = AttackDecay

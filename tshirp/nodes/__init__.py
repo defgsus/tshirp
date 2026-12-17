@@ -2,6 +2,10 @@ from .base import (
     AudioNode,
     AudioArg,
     AudioArray,
+    Constant,
+    Global,
+    Parameter,
+    State,
     VariableType,
 )
 from .channel import (
@@ -22,16 +26,18 @@ from .env import (
 from .fb import (
     Feedback,
 )
+from .filter import (
+    FilterLP,
+    FilterHP,
+    FilterBP,
+    FilterLP24,
+    FilterHP24,
+    FilterBP24,
+)
 from .logic import (
     Count,
     OnOff,
     SampleAndHold
-)
-from .filter import (
-    Filter,
-    FilterBandpass,
-    Filter24,
-    Filter24Bandpass,
 )
 from .mix import Mix
 from .noise import (
@@ -45,8 +51,11 @@ from .op import (
     Op2Node,
 )
 from .osc import (
-    Oscillator,
     Pulse,
+    Saw,
+    Sin,
+    Square,
+    Tri,
 )
 from .wt import (
     Harmonics,

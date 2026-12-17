@@ -3,31 +3,23 @@ from .base import *
 
 
 class Feedback(AudioNode):
+    input: Parameter
+    value: State
+
     def __init__(
             self,
             input: AudioNode|None = None
     ):
         super().__init__()
-        self.input: AudioNode|None = None
+        self.input: AudioNode|None = input
+        self.value = 0.
         if self.input:
-            self.input._add_output_state(f"fb_value_{self.id}")
+            self.set_input(self.input)
 
     def set_input(self, node: AudioNode):
+        from ..compiler import node_var_name
         self.input = node
-        self.input._add_output_state(f"fb_value_{self.id}")
+        self.input._add_output_state(node_var_name(self, "value"))
 
-    def state_vars(self) -> dict[str, VariableType]:
-        return {
-            f"fb_value_{self.id}": 0.,
-        }
-
-    def gen_code(self, lookup: "set[AudioNode]") -> str:
-        lookup.add(self)
-        value = f"fb_value_{self.id}"
-
-        lines = []
-        lines.append(f"""
-{self.output_name} = {value}
-""".strip())
-        return "\n".join(lines)
-
+    def __call__(self):
+        self.output = self.value

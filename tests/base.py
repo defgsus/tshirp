@@ -1,13 +1,32 @@
+import ast
+import textwrap
 import unittest
 from typing import Iterable
 
 import numpy as np
 
 from tshirp import *
+from tshirp.compiler import CompileError, get_node_code, get_kernel_code
+from tshirp.kernel import AudioKernel
 
 
 class TestBase(unittest.TestCase):
     maxDiff = None
+
+    def node_code(self, node: AudioNode) -> str:
+        code = get_node_code(node)
+        return ast.unparse(code.statements)
+
+    def kernel_code(self, node: AudioNode) -> str:
+        code = get_kernel_code(node)
+        return code.code
+
+    def assert_node_code(self, node: AudioNode, expected_code: str, id: int = 1):
+        node.id = id
+        self.assertEqual(
+            textwrap.dedent(expected_code).strip(),
+            self.node_code(node).strip()
+        )
 
     def flat_array(self, audio: AudioArray) -> AudioArray:
         if audio.ndim == 1:
@@ -69,7 +88,20 @@ class TestBase(unittest.TestCase):
             seconds: float = 1.,
     ):
         engine = AudioEngine(node)
-        output = engine.generate(int(seconds * engine.sample_rate))
+        self.assert_engine_audio(engine, expected_lines, seconds)
+
+    def assert_engine_audio(
+            self,
+            engine: AudioEngine,
+            expected_lines: list[str],
+            seconds: float = 1.,
+    ):
+        try:
+            output = engine.generate(int(seconds * engine.sample_rate))
+        except:
+            for node in engine.nodes:
+                print(self.kernel_code(node))
+            raise
         self.assert_audio(output, expected_lines)
 
 
@@ -94,11 +126,15 @@ class TestBase(unittest.TestCase):
 
     def sample(self, node: AudioNode, pos: int = 0, clip: bool = False) -> np.float32:
         engine = AudioEngine(node)
-        return engine.generate(pos + 1, clip=clip)[pos][0]
+        try:
+            return engine.generate(pos + 1, clip=clip)[pos][0]
+        except:
+            print(self.kernel_code(node))
+            raise
 
     def assert_sample(self, value: int | float | np.float32, node: AudioNode, pos: int = 0, clip: bool = False):
         self.assertEqual(
             value,
             self.sample(node, pos, clip=clip),
-            node.gen_code(set())
+            self.node_code(node)
         )

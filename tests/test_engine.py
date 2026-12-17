@@ -5,8 +5,8 @@ class TestEngine(TestBase):
 
     def test_engine_two_nodes(self):
         engine = AudioEngine(
-            Oscillator(1.) * .5,
-            Oscillator(2.) * .5,
+            Sin(1.) * .5,
+            Sin(2.) * .5,
         )
         output = engine.generate(engine.sample_rate)
         self.assertEqual((engine.sample_rate, 1), output.shape)

@@ -12,12 +12,27 @@ from .channel import (
     Channel,
     NumChannels,
 )
+from .control import (
+    NoteOn,
+    NoteFreq,
+)
+from .delay import (
+    Delay,
+)
 from .env import (
     Decay,
     AttackDecay, AD,
 )
 from .fb import (
     Feedback,
+)
+from .filter import (
+    FilterLP,
+    FilterHP,
+    FilterBP,
+    FilterLP24,
+    FilterHP24,
+    FilterBP24,
 )
 from .logic import (
     Count,
@@ -43,26 +58,7 @@ from .osc import (
 )
 
 """
-from .control import (
-    NoteOn,
-    NoteFreq,
-)
-"""
-from .delay import (
-    Delay,
-)
-"""
-from .filter import (
-    Filter,
-    FilterBandpass,
-    Filter24,
-    Filter24Bandpass,
-)
 from .mix import Mix
-from .op import (
-    Op1Node,
-    Op2Node,
-)
 from .wt import (
     Harmonics,
     HarmonicSaw,

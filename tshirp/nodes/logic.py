@@ -76,7 +76,7 @@ class SampleAndHold(AudioNode):
     def __call__(self):
         if self.triggered == 0 and self.trigger > 0.:
             self.triggered = 1
-            self.value += self.input
+            self.value = self.input
         elif self.triggered != 0 and self.trigger <= 0.:
             self.triggered = 0
         self.output = self.value

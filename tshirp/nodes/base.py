@@ -25,7 +25,10 @@ static_id_counter: int = 0
 class AudioNode:
     sample_rate: Global
     channel: Global
+    frame: Global
     num_channels: Global
+    num_frames: Global
+    notes: Global
 
     _trigger_stack: list["AudioNode"] = []
 
@@ -35,7 +38,10 @@ class AudioNode:
         self.id = static_id_counter
         self.sample_rate = 48000
         self.channel = 0
+        self.frame = 0
         self.num_channels = 1
+        self.num_frames = 1
+        self.notes = [[[0, 0]] * self.num_frames] * self.num_channels
         self.output: float = 0.
         self._extra_output_state_vars: set[str] = set()
 

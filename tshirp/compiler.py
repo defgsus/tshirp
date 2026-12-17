@@ -11,11 +11,16 @@ from typing import Any, Callable
 
 import numpy as np
 from sympy.codegen.cfunctions import isinf
+from sympy.utilities.misc import func_name
 
 from .nodes import *
 
 def node_var_name(node: AudioNode, name: str) -> str:
     return f"{name}_{node.id}"
+
+
+class CompileError(Exception):
+    pass
 
 
 class CodeRewriter(ast.NodeTransformer):
@@ -41,13 +46,13 @@ class CodeRewriter(ast.NodeTransformer):
         is_write = isinstance(node.ctx, ast.Store)
         if isinstance(value, AudioNode):
             if is_write:
-                raise SyntaxError(f"Cannot assign to input self.{name}")
+                raise CompileError(f"Cannot assign to input self.{name}")
             return ast.Name(id=value.output_name, ctx=ast.Load())
 
         else:
             if name in self.node_params:
                 if is_write:
-                    raise SyntaxError(f"Cannot assign to parameter self.{name}")
+                    raise CompileError(f"Cannot assign to parameter self.{name}")
                 return ast.Constant(value)
 
             var_name = self.var_name(name)
@@ -63,40 +68,14 @@ class CodeRewriter(ast.NodeTransformer):
         if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
             if node.value.func.value.id == "self":
                 func_name = node.value.func.attr
+                if hasattr(node.value, "args") and any(node.value.args):
+                    raise CompileError(f"Sorry, only calls to self.{func_name}() without arguments allowed in {self.node}")
                 code = get_node_code(self.node, func_name)
                 self.state_variables.update(code.state_vars)
                 return code.statements
 
         self.generic_visit(node)
         return node
-
-    def visit_Call(self, node: ast.Call):
-        if hasattr(node.func, "value") and node.func.value.id == "self":
-            if hasattr(node.func, "args") and any(vars(node.func.args).values()):
-                raise SyntaxError(f"Sorry, only calls to self.method() without arguments allowed in {node}")
-        self.generic_visit(node)
-        return node
-
-
-def compile_code_to_module(
-        src: str,
-        path: str|Path = Path(__file__).parent / ".cache",
-):
-    h = hashlib.sha1(src.encode()).hexdigest()[:16]
-    module_name = f"source_{h}"
-    filename = Path(path) / f"{module_name}.py"
-    filename.parent.mkdir(parents=True, exist_ok=True)
-    filename.write_text(src)
-
-    spec = importlib.util.spec_from_file_location(module_name, filename)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = mod
-    try:
-        spec.loader.exec_module(mod)
-        return mod
-    except:
-        sys.modules.pop(module_name, None)
-        raise
 
 
 def _collect_nodes(node: AudioNode, nodes: list[AudioNode], seen: set[AudioNode]):
@@ -170,10 +149,10 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
             state_vars_i64[name] = value
         elif isinstance(value, np.ndarray):
             if name in const_vars:
-                raise ValueError(f"state variable '{name}' duplicates name in const_vars")
+                raise CompileError(f"state variable '{name}' duplicates name in const_vars")
             state_vars_buffer[name] = value
         else:
-            raise TypeError(f"Invalid type for state variable '{name}': {type(value).__name__}")
+            raise CompileError(f"Invalid type for state variable '{name}': {type(value).__name__}")
 
     state_in_code = "\n".join(itertools.chain(
         (
@@ -206,7 +185,7 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
         if node._extra_output_state_vars:
             for n in sorted(node._extra_output_state_vars):
                 if n in extra_output_names:
-                    raise ValueError(f"Duplicate extra output variable '{n}' for node {node}")
+                    raise CompileError(f"Duplicate extra output variable '{n}' for node {node}")
                 extra_output_state_code.append(f"{n} = {node.output_name}")
     extra_output_state_code = "\n".join(extra_output_state_code)
 
@@ -229,7 +208,7 @@ for channel in range(num_channels):
 {textwrap.indent(proc_code, "        ")}
         output[channel, frame] = {out_expr}
 {textwrap.indent(state_out_code, "    ")}
-""")
+""").strip()
 
     constants = ""
     buffers = ""
@@ -255,7 +234,7 @@ def kernel(
     sample_rate: int{constants}{buffers}
 ):
 {textwrap.indent(proc_code, "    ")}
-    """
+    """.strip()
     return KernelCode(
         code=code,
         state_vars_f32=state_vars_f32,
@@ -263,6 +242,27 @@ def kernel(
         state_vars_buffer=state_vars_buffer,
         const_vars=const_vars,
     )
+
+
+def compile_code_to_module(
+        src: str,
+        path: str|Path = Path(__file__).parent / ".cache",
+):
+    h = hashlib.sha1(src.encode()).hexdigest()[:32]
+    module_name = f"source_{h}"
+    filename = Path(path) / f"{module_name}.py"
+    filename.parent.mkdir(parents=True, exist_ok=True)
+    filename.write_text(src)
+
+    spec = importlib.util.spec_from_file_location(module_name, filename)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = mod
+    try:
+        spec.loader.exec_module(mod)
+        return mod
+    except:
+        sys.modules.pop(module_name, None)
+        raise
 
 
 def compile_node(node: AudioNode) -> tuple[Callable, KernelCode]:

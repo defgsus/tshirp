@@ -6,7 +6,8 @@ from typing import Iterable
 import numpy as np
 
 from tshirp import *
-from tshirp.compiler import get_node_code, get_kernel_code
+from tshirp.compiler import CompileError, get_node_code, get_kernel_code
+from tshirp.kernel import AudioKernel
 
 
 class TestBase(unittest.TestCase):
@@ -87,10 +88,19 @@ class TestBase(unittest.TestCase):
             seconds: float = 1.,
     ):
         engine = AudioEngine(node)
+        self.assert_engine_audio(engine, expected_lines, seconds)
+
+    def assert_engine_audio(
+            self,
+            engine: AudioEngine,
+            expected_lines: list[str],
+            seconds: float = 1.,
+    ):
         try:
             output = engine.generate(int(seconds * engine.sample_rate))
         except:
-            print(self.kernel_code(node))
+            for node in engine.nodes:
+                print(self.kernel_code(node))
             raise
         self.assert_audio(output, expected_lines)
 

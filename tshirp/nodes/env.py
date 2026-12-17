@@ -41,6 +41,7 @@ class AttackDecay(AudioNode):
     decay: Parameter
     exp: Parameter
     trigger: Parameter
+
     value: State
     state: State
     triggered: State
@@ -65,16 +66,14 @@ class AttackDecay(AudioNode):
     def __call__(self):
         if self.triggered == 0 and self.trigger > 0.:
             self.triggered = 1  # store triggered
-            if self.state != 0:
-                self.value = 1. - self.value  # from current level
             self.state = 0  # start attack
         elif self.triggered != 0 and self.trigger <= 0.:
             self.triggered = 0
 
         if self.state == 0:  # attack
-            self.value -= (1. / max(0.0001, self.attack)) / self.sample_rate
-            self.output = 1. - self.state ** self.exp
-            if self.value < 0.0001:
+            self.value += (1. / max(0.0001, self.attack)) / self.sample_rate
+            self.output = 1. - (1. - self.value) ** self.exp
+            if self.value > 0.999:
                 self.value = 1.
                 self.state = 1
 

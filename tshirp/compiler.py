@@ -60,7 +60,7 @@ class CodeRewriter(ast.NodeTransformer):
             )
 
     def visit_Expr(self, node: ast.Expr):
-        if isinstance(node.value, ast.Call):
+        if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
             if node.value.func.value.id == "self":
                 func_name = node.value.func.attr
                 code = get_node_code(self.node, func_name)
@@ -72,7 +72,7 @@ class CodeRewriter(ast.NodeTransformer):
 
     def visit_Call(self, node: ast.Call):
         if hasattr(node.func, "value") and node.func.value.id == "self":
-            if any(vars(node.func.args).values()):
+            if hasattr(node.func, "args") and any(vars(node.func.args).values()):
                 raise SyntaxError(f"Sorry, only calls to self.method() without arguments allowed in {node}")
         self.generic_visit(node)
         return node

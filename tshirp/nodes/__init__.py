@@ -14,7 +14,7 @@ from .channel import (
 )
 from .env import (
     Decay,
-    #AttackDecay, AD,
+    AttackDecay, AD,
 )
 from .fb import (
     Feedback,
@@ -52,9 +52,6 @@ from .delay import (
     Delay,
 )
 """
-from .env import (
-    Decay,
-)
 from .filter import (
     Filter,
     FilterBandpass,
@@ -65,10 +62,6 @@ from .mix import Mix
 from .op import (
     Op1Node,
     Op2Node,
-)
-from .osc import (
-    Oscillator,
-    Pulse,
 )
 from .wt import (
     Harmonics,

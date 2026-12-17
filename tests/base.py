@@ -87,7 +87,11 @@ class TestBase(unittest.TestCase):
             seconds: float = 1.,
     ):
         engine = AudioEngine(node)
-        output = engine.generate(int(seconds * engine.sample_rate))
+        try:
+            output = engine.generate(int(seconds * engine.sample_rate))
+        except:
+            print(self.kernel_code(node))
+            raise
         self.assert_audio(output, expected_lines)
 
 

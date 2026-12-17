@@ -1,5 +1,6 @@
 import argparse
 import re
+import shutil
 from pathlib import Path
 import nbformat
 from nbconvert import HTMLExporter, MarkdownExporter
@@ -10,6 +11,7 @@ from traitlets.config import Config
 
 NB_PATH = Path(__file__).parent
 DOCS_PATH = NB_PATH.parent
+IMAGE_PATH = DOCS_PATH / "img"
 PROJECT_PATH = DOCS_PATH.parent
 
 
@@ -24,7 +26,7 @@ def parse_args() -> dict:
 def export(
         nb_file: Path,
         out_file: Path = DOCS_PATH,
-        img_path: Path = DOCS_PATH / "img",
+        img_path: Path = IMAGE_PATH,
         markdown: bool = False,
         execute: bool = False,
 ):
@@ -65,6 +67,7 @@ def export(
 def main(
         execute: bool
 ):
+    shutil.rmtree(IMAGE_PATH)
     export(NB_PATH / "readme.ipynb", DOCS_PATH / "index.html", execute=execute)
     export(NB_PATH / "readme.ipynb", PROJECT_PATH / "README.md", execute=execute, markdown=True)
 

@@ -14,8 +14,9 @@ from .channel import (
 )
 from .control import (
     Control,
-    NoteOn,
     NoteFreq,
+    NoteOn,
+    Sequence,
 )
 from .delay import (
     Delay,

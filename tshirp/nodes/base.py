@@ -48,6 +48,11 @@ class AudioNode:
         self.output: float = 0.
         self._extra_output_state_vars: set[str] = set()
 
+    @classmethod
+    def reset_id_counter(cls):
+        global static_id_counter
+        static_id_counter = 0
+
     def __repr__(self):
         args = ", ".join(
             f"{key}={repr(value)}"
@@ -59,8 +64,9 @@ class AudioNode:
     def __call__(self):
         """
         Override to implement the functionality for this node.
-        Read constants, states, parameters.
-        Write result to self.output
+        - Read parameters, constants, states with `self.<name>`
+        - Overwrite states with `self.<state> = x`
+        - Write result to `self.output`
         """
         raise NotImplementedError
 

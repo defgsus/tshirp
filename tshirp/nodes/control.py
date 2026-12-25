@@ -1,3 +1,5 @@
+from typing import Iterable
+
 from .base import *
 from ..functions import Interpolation, InterpolationType
 
@@ -78,3 +80,56 @@ class Control(AudioNode):
             self.value = self.value_a * (1. - t) + t * self.value_b
 
         self.output = self.value
+
+
+class Sequence(AudioNode):
+    sequence: Constant
+    freq: Parameter
+    loop: Parameter
+    trigger: Parameter
+    phase: State
+    triggered: State
+
+    def __init__(
+            self,
+            sequence: Iterable[int | float],
+            freq: AudioArg = 1.,
+            interpolation: InterpolationType = "step",
+            loop: bool = False,
+            trigger: AudioNode | None = None,
+    ):
+        super().__init__()
+        self.sequence = np.array(sequence, dtype=np.float32)
+        self.freq = freq
+        self.loop = int(loop)
+        self.phase = 0.
+        self.interpolation = Interpolation(interpolation)
+        trigger = trigger or self._current_trigger()
+        self.trigger = trigger or 0.
+        self.triggered = 1 if not trigger else 0
+
+    def __call__(self):
+        if self.triggered == 0 and self.trigger > 0.:
+            self.triggered = 1
+            self.phase = 0.
+        elif self.triggered != 0 and self.trigger <= 0.:
+            self.triggered = 0
+
+        self.phase = max(0., self.phase + self.freq / self.sample_rate)
+
+        if self.loop:
+            seq_pos_f = (self.phase % 1.) * self.sequence.shape[0]
+            seq_pos = np.int64(seq_pos_f)
+            t = seq_pos_f - seq_pos
+        else:
+            seq_pos_f = self.phase * (self.sequence.shape[0] - 1)
+            if seq_pos_f < self.sequence.shape[0] - 1:
+                seq_pos = np.int64(seq_pos_f)
+                t = seq_pos_f - seq_pos
+            else:
+                seq_pos = self.sequence.shape[0] - 1
+                t = 0.
+
+        t = self.interpolation(t)
+
+        self.output = self.sequence[seq_pos] * (1. - t) + t * self.sequence[(seq_pos + 1) % self.sequence.shape[0]]

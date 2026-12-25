@@ -3,6 +3,28 @@ from typing import Type
 from .base import *
 
 
+class Follow(AudioNode):
+    input: Parameter
+    sec: Parameter
+    value: State
+
+    def __init__(
+            self,
+            input: AudioNode,
+            sec: AudioArg,
+    ):
+        super().__init__()
+        self.input = input
+        self.sec = sec
+        self.value = 0.
+
+    def __call__(self):
+        self.value += (self.input - self.value) * (
+            -np.expm1(np.log(0.01) / (self.sec * self.sample_rate))
+        )
+        self.output = self.value
+
+
 class FilterLP(AudioNode):
     input: Parameter
     freq: Parameter

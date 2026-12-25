@@ -49,7 +49,7 @@ class AudioNode:
         self._extra_output_state_vars: set[str] = set()
 
     @classmethod
-    def reset_id_counter(cls):
+    def reset_ids(cls):
         global static_id_counter
         static_id_counter = 0
 

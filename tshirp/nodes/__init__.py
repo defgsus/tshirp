@@ -18,6 +18,9 @@ from .control import (
     NoteOn,
     Sequence,
 )
+from .debug import (
+    Log,
+)
 from .delay import (
     Delay,
 )
@@ -35,11 +38,17 @@ from .filter import (
     FilterLP24,
     FilterHP24,
     FilterBP24,
+    Follow,
 )
 from .logic import (
     Count,
     OnOff,
     SampleAndHold
+)
+from .math import (
+    Clamp,
+    ClampMax,
+    ClampMin,
 )
 from .mix import Mix
 from .noise import (

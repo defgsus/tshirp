@@ -207,6 +207,8 @@ class AudioKernel:
 
     def _handle_event(self, sample: int, event: dict):
         block_pos = sample - self._position
+        if block_pos < 0:
+            return
 
         if data := event.get("note_on"):
             ch = self._get_free_channel()

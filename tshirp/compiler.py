@@ -264,6 +264,7 @@ for channel in range(num_channels):
         constants = ",\n" + textwrap.indent("\n".join(f"{v}," for v in sorted(const_vars.keys())), "    ")
     if state_vars_buffer:
         buffers = ",\n" + textwrap.indent("\n".join(f"{v}_ch," for v in sorted(state_vars_buffer.keys())), "    ")
+    extra_params = f"{constants}{buffers}".replace(",,", ",")
 
     code = f"""
 import numpy
@@ -283,7 +284,7 @@ def kernel(
     state_i64: IntArray, 
     notes: AudioArray,
     controls: AudioArray,
-    sample_rate: int{constants}{buffers}
+    sample_rate: int{extra_params}
 ):
 {textwrap.indent(proc_code, "    ")}
     """.strip()

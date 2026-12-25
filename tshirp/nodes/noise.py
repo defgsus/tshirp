@@ -2,6 +2,7 @@ import warnings
 from typing import Literal
 
 from .base import *
+from ..functions import Interpolation, InterpolationType#
 
 
 def check_seed(seed: int | AudioNode):
@@ -126,7 +127,6 @@ class Noise(AudioNode):
 class SmoothNoise(AudioNode):
     freq: Parameter
     seed: Parameter
-    interpol: Parameter
     slope: Parameter
 
     state: State
@@ -134,13 +134,11 @@ class SmoothNoise(AudioNode):
     a: State
     b: State
 
-    INTERPOLATIONS = ["step", "linear", "cubic", "quintic", "heptic"]
-
     def __init__(
             self,
             freq: AudioArg,
             seed: int | AudioNode = 23,
-            interpolation: Literal["step", "linear", "cubic", "quintic", "heptic"] = "quintic",
+            interpolation: InterpolationType = "quintic",
             slopes: bool = False,
     ):
         """
@@ -154,14 +152,11 @@ class SmoothNoise(AudioNode):
         check_seed(seed)
         self.freq = freq
         self.seed = seed
-        self.interpolation = interpolation
+        self.interpolation = Interpolation(interpolation)
         self.slopes = slopes
         if self.slopes and self.interpolation == "step":
             warnings.warn(f"interpolation='step' and slopes=True does not really work in {self}")
-        if self.interpolation not in self.INTERPOLATIONS:
-            raise ValueError(f"Unknown interpolation '{self.interpolation}'")
         self.slope = int(self.slopes)
-        self.interpol = self.INTERPOLATIONS.index(self.interpolation)
         self.state = self.seed if isinstance(self.seed, int) else 0
         self.phase = 1.
         self.a = 0.
@@ -169,16 +164,7 @@ class SmoothNoise(AudioNode):
 
     def __call__(self):
         t = self.phase
-        if self.interpol == 0:
-            f = 0.
-        elif self.interpol == 1:
-            f = t
-        elif self.interpol == 2:
-            f = t * t * (3.0 - 2.0 * t)
-        elif self.interpol == 3:
-            f = t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
-        else: #if self.interpol == 4:
-            f = t * t * t * t * (35.0 + t * (-84.0 + t * (70.0 - 20.0 * t)))
+        f = self.interpolation(t)
 
         if self.slope:
             self.output = 2. * ((1. - f) * (self.a * t) + f * self.b * (t - 1.))
@@ -190,7 +176,7 @@ class SmoothNoise(AudioNode):
             self.phase -= 1.0
             self.a = self.b
             if self.state == 0:
-                self.state = self.seed
+                self.state = np.int64(self.seed)
             self.state ^= self.state >> np.uint64(12)
             self.state ^= self.state << np.uint64(25)
             self.state ^= self.state >> np.uint64(27)

@@ -11,6 +11,7 @@ from typing import Any, Callable
 
 import numpy as np
 
+from .functions import FunctionBase
 from .nodes import *
 
 def node_var_name(node: AudioNode, name: str) -> str:
@@ -28,6 +29,7 @@ class CodeRewriter(ast.NodeTransformer):
         self.node_params = self.node._annotations(Parameter)
         self.node_states = self.node._annotations(State)
         self.state_variables: dict[str, int | float] = {}
+        self.function_calls: set[FunctionBase] = set()
 
     def var_name(self, n: str):
         if n in self.node_globals:
@@ -47,6 +49,10 @@ class CodeRewriter(ast.NodeTransformer):
                 raise CompileError(f"Cannot assign to input self.{name}")
             return ast.Name(id=value.output_name, ctx=ast.Load())
 
+        elif isinstance(value, FunctionBase):
+            self.function_calls.add(value)
+            return ast.Name(id=value.name, ctx=ast.Load())
+
         else:
             if name in self.node_params:
                 if is_write:
@@ -64,12 +70,14 @@ class CodeRewriter(ast.NodeTransformer):
 
     def visit_Expr(self, node: ast.Expr):
         if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
+            # inline code from method calls
             if node.value.func.value.id == "self":
                 func_name = node.value.func.attr
                 if hasattr(node.value, "args") and any(node.value.args):
                     raise CompileError(f"Sorry, only calls to self.{func_name}() without arguments allowed in {self.node}")
                 code = get_node_code(self.node, func_name)
                 self.state_variables.update(code.state_vars)
+                self.function_calls.update(code.function_calls)
                 return code.statements
 
         self.generic_visit(node)
@@ -89,6 +97,7 @@ def _collect_nodes(node: AudioNode, nodes: list[AudioNode], seen: set[AudioNode]
 class NodeCodeAST:
     statements: list[ast.stmt]
     state_vars: dict[str, int | float]
+    function_calls: set[FunctionBase]
 
 
 @dataclasses.dataclass
@@ -104,19 +113,34 @@ class KernelCode:
 def get_node_code(node: AudioNode, func_name: str = "__call__") -> NodeCodeAST:
     statements = node._ast_statements()
     state_vars = {}
+    function_calls = set()
     if not statements:
         src = textwrap.dedent(inspect.getsource(getattr(type(node), func_name)))
         rewriter = CodeRewriter(node)
         fn = ast.parse(src).body[0]
         fn = rewriter.visit(fn)
         state_vars = rewriter.state_variables
+        function_calls = rewriter.function_calls
 
         statements.extend(fn.body)
 
     return NodeCodeAST(
         statements=statements,
         state_vars=state_vars,
+        function_calls=function_calls,
     )
+
+def get_function_def(func: FunctionBase) -> str:
+    sig = inspect.signature(func.__call__)
+    # quick hack: __call__ returns code as string
+    body = func(**{
+        n: None
+        for n, p in sig.parameters.items()
+    })
+    return f"""
+def {func.name}({sig.format()[1:-1]}):
+{textwrap.indent(body, " "*4)}
+""".strip()
 
 
 def get_kernel_code(output_node: AudioNode) -> KernelCode:
@@ -127,7 +151,9 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
     state_vars: dict[str, VariableType] = {}
     const_vars: dict[str, Any] = {}
     node_statements: list[ast.stmt] = []
+    function_calls: set[FunctionBase] = set()
 
+    # map Control.name to Control.index
     control_names: list[str] = sorted(set(
         node.name for node in nodes
         if isinstance(node, Control)
@@ -136,9 +162,11 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
         if isinstance(node, Control):
             node.index = control_names.index(node.name)
 
+    # fetch ast statements, state vars and const vars
     for node in nodes:
         code = get_node_code(node)
         node_statements.extend(code.statements)
+        function_calls |= code.function_calls
 
         for name, value in code.state_vars.items():
             if name in state_vars:
@@ -148,6 +176,16 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
         for name in node._annotations(Constant):
             const_vars[node_var_name(node, name)] = getattr(node, name)
 
+    # render required Functions code
+    function_defs = [
+        f"""
+@njit(cache=True, fastmath=True)
+{get_function_def(func)}
+""".strip()
+        for func in sorted(function_calls, key=lambda f: f.name)
+    ]
+
+    # separate state vars by type and generate assignmnet-code
     state_vars_f32: dict[str, float] = {}
     state_vars_i64: dict[str, int] = {}
     state_vars_buffer: dict[str, np.ndarray] = {}
@@ -228,12 +266,15 @@ for channel in range(num_channels):
         buffers = ",\n" + textwrap.indent("\n".join(f"{v}_ch," for v in sorted(state_vars_buffer.keys())), "    ")
 
     code = f"""
+import numpy
 import numpy as np
 import numpy.typing as npt
 from numba import njit
 
 AudioArray = npt.NDArray[np.float32]
 IntArray = npt.NDArray[np.int64]
+
+{"\n\n".join(function_defs)}
 
 @njit(cache=True, fastmath=True)
 def kernel(

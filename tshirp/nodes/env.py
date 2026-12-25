@@ -19,8 +19,9 @@ class Decay(AudioNode):
         super().__init__()
         self.decay = decay
         self.exp = exp
-        self.trigger = trigger or self._current_trigger() or 1.
-        self.value = 1.
+        trigger = trigger or self._current_trigger()
+        self.trigger = trigger or 1.
+        self.value = 0. if trigger else 1.
         self.triggered = 0
 
     def __call__(self):
@@ -59,8 +60,8 @@ class AttackDecay(AudioNode):
         self.exp = exp
         trigger = trigger or self._current_trigger()
         self.trigger = trigger or 1.
-        self.triggered = 0 if trigger is None else 2
-        self.state = 0
+        self.triggered = 0
+        self.state = 2 if trigger else 0
         self.value = 0.
 
     def __call__(self):

@@ -60,7 +60,6 @@ class Pulse(AudioNode):
     `width` can be float|AudioNode for ratio or int for exact sample width
     """
     freq: Parameter
-    phase: Parameter
     width: Parameter
     samples: State
     samples_width: State
@@ -69,12 +68,10 @@ class Pulse(AudioNode):
     def __init__(
             self,
             freq: AudioArg,
-            phase: AudioArg = 0.,
             width: AudioArg = 1,
     ):
         super().__init__()
         self.freq = freq
-        self.phase = phase
         self.width = width
         self.samples = 0
         self.samples_width = 0

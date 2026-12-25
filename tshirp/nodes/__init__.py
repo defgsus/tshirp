@@ -13,6 +13,7 @@ from .channel import (
     NumChannels,
 )
 from .control import (
+    Control,
     NoteOn,
     NoteFreq,
 )

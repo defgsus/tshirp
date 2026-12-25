@@ -2,6 +2,7 @@ import heapq
 import itertools
 import queue
 import time
+from typing import Iterable
 
 import numpy as np
 import sounddevice
@@ -34,9 +35,16 @@ class AudioKernel:
         self._note_to_channel: dict[float, int] = {}
 
         self._kernel, self._code = compile_node(self.node)
-        self._buffer = np.zeros((self.num_channels, self.block_size,), dtype=np.float32)
-        # (velocity, freq)
+
+        self._control_name_map: dict[str, int] = {
+            name: i
+            for i, name in enumerate(self._code.control_names)
+        }
+        self._buffer = np.zeros((self.num_channels, self.block_size), dtype=np.float32)
+        # (ch, bs, (velocity, freq))
         self._notes = np.zeros((self.num_channels, self.block_size, 2), dtype=np.float32)
+        # (ch, bs, nctrls * (trigger, value, step_size))
+        self._controls = np.zeros((self.num_channels, self.block_size, len(self._code.control_names) * 3), dtype=np.float32)
         # (channels, state_vars)
         self._state_f32 = (
             np.array(list(self._code.state_vars_f32.values()), dtype=np.float32)
@@ -64,6 +72,7 @@ class AudioKernel:
                 state_f32,
                 state_i64,
                 self._notes,
+                self._controls,
                 self.sample_rate,
                 **self._code.const_vars,
                 **self._state_buffers,
@@ -102,8 +111,46 @@ class AudioKernel:
 
     def notes_off(self, position: int | float, *freqs: int | float):
         for freq in freqs:
-            for freq in freqs:
-                self.note_off(position, freq)
+            self.note_off(position, freq)
+
+    def control(
+            self,
+            name: str,
+            position: int | float,
+            value: int | float,
+            ramp: int | float = 0,
+            channel: int | None = None,
+    ):
+        if isinstance(position, float):
+            position = int(position * self.sample_rate)
+        if isinstance(ramp, int):
+            ramp = ramp / self.sample_rate
+        self._queue.put((position, {"control": {
+            "index": self._control_name_map[name],
+            "step_size": min(1., max(0., 1. / ramp / self.sample_rate )) if ramp > 0. else 1.,
+            "value": value,
+            "channel": channel,
+        }}))
+
+    def controls(
+            self,
+            name: str,
+            position: int | float,
+            values_ramps: Iterable[tuple[int | float, int | float]],
+            channel: int | None = None,
+    ):
+        if isinstance(position, float):
+            position = int(position * self.sample_rate)
+        for value, ramp in values_ramps:
+            if isinstance(ramp, int):
+                ramp = ramp / self.sample_rate
+            self._queue.put((position, {"control": {
+                "index": self._control_name_map[name],
+                "step_size": min(1., max(0., 1. / ramp / self.sample_rate )) if ramp > 0. else 1.,
+                "value": value,
+                "channel": channel,
+            }}))
+            position += int(ramp * self.sample_rate)
 
     def generate(
             self,
@@ -125,6 +172,7 @@ class AudioKernel:
 
         # fire heap events for block
         self._notes[:] = 0.
+        self._controls[:] = 0.
         while self._heap and self._heap[0][0] < self._position + frames:
             sample, _, event = heapq.heappop(self._heap)
             self._handle_event(sample, event)
@@ -139,6 +187,7 @@ class AudioKernel:
             self._state_f32,
             self._state_i64,
             self._notes,
+            self._controls,
             self.sample_rate,
             **self._code.const_vars,
             **self._state_buffers,
@@ -175,6 +224,14 @@ class AudioKernel:
                 self._channel_note[ch] = None
                 self._channel_note_age[ch] = None
                 self._note_to_channel.pop(data["freq"])
+
+        if data := event.get("control"):
+            ch_slice = slice(None, None)
+            if data["channel"] is not None:
+                ch_slice = slice(data["channel"], data["channel"] + 1)
+            self._controls[ch_slice, block_pos, data["index"] * 3: data["index"] * 3 + 3] = [
+                1., data["value"], data["step_size"]
+            ]
 
     def _get_free_channel(self) -> int:
         for ch, note in enumerate(self._channel_note):

@@ -10,8 +10,6 @@ from pathlib import Path
 from typing import Any, Callable
 
 import numpy as np
-from sympy.codegen.cfunctions import isinf
-from sympy.utilities.misc import func_name
 
 from .nodes import *
 
@@ -100,6 +98,7 @@ class KernelCode:
     state_vars_i64: dict[str, int]
     state_vars_buffer: dict[str, np.ndarray]
     const_vars: dict[str, Any]
+    control_names: list[str]
 
 
 def get_node_code(node: AudioNode, func_name: str = "__call__") -> NodeCodeAST:
@@ -128,6 +127,14 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
     state_vars: dict[str, VariableType] = {}
     const_vars: dict[str, Any] = {}
     node_statements: list[ast.stmt] = []
+
+    control_names: list[str] = sorted(set(
+        node.name for node in nodes
+        if isinstance(node, Control)
+    ))
+    for node in nodes:
+        if isinstance(node, Control):
+            node.index = control_names.index(node.name)
 
     for node in nodes:
         code = get_node_code(node)
@@ -233,7 +240,8 @@ def kernel(
     output: AudioArray, 
     state_f32: AudioArray, 
     state_i64: IntArray, 
-    notes: AudioArray, 
+    notes: AudioArray,
+    controls: AudioArray,
     sample_rate: int{constants}{buffers}
 ):
 {textwrap.indent(proc_code, "    ")}
@@ -244,6 +252,7 @@ def kernel(
         state_vars_i64=state_vars_i64,
         state_vars_buffer=state_vars_buffer,
         const_vars=const_vars,
+        control_names=control_names,
     )
 
 

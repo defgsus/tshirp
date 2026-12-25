@@ -1,4 +1,5 @@
 import ast
+import inspect
 from typing import Any, Type
 
 import numpy.typing as npt
@@ -29,6 +30,7 @@ class AudioNode:
     num_channels: Global
     num_frames: Global
     notes: Global
+    controls: Global
 
     _trigger_stack: list["AudioNode"] = []
 
@@ -42,6 +44,7 @@ class AudioNode:
         self.num_channels = 1
         self.num_frames = 1
         self.notes = [[[0, 0]] * self.num_frames] * self.num_channels
+        self.controls = [[[0]] * self.num_frames] * self.num_channels
         self.output: float = 0.
         self._extra_output_state_vars: set[str] = set()
 
@@ -66,7 +69,7 @@ class AudioNode:
         for c in self.__class__.mro():
             annot = getattr(c, "__annotations__", {})
             for name, typ in annot.items():
-                if issubclass(typ, cls) and name not in ret:
+                if inspect.isclass(typ) and issubclass(typ, cls) and name not in ret:
                     ret.append(name)
         return ret
 

@@ -89,6 +89,38 @@ class AudioEngine:
     def notes_off(self, position: int | float, *freqs: int | float, node_idx: int = 0):
         self.kernels[node_idx].notes_off(position, *freqs)
 
+    def control(
+            self,
+            name: str,
+            position: int | float,
+            value: int | float,
+            ramp: int | float = 0,
+            channel: int | None = None,
+            node_idx: int = 0,
+    ):
+        self.kernels[node_idx].control(
+            name=name,
+            position=position,
+            value=value,
+            ramp=ramp,
+            channel=channel,
+        )
+
+    def controls(
+            self,
+            name: str,
+            position: int | float,
+            values_ramps: Iterable[tuple[int | float, int | float]],
+            channel: int | None = None,
+            node_idx: int = 0,
+    ):
+        self.kernels[node_idx].controls(
+            name=name,
+            position=position,
+            values_ramps=values_ramps,
+            channel=channel,
+        )
+
     def generate(
             self,
             frames_or_seconds: int | float,

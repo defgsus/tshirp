@@ -13,16 +13,17 @@ class FunctionBase:
     Use this class to create different code depending on the constructor parameters.
     """
 
-    __id_map: dict[bytes, int] = {}
+    def __init_subclass__(cls, **kwargs):
+        cls._id_map: dict[bytes, int] = {}
 
     def __init__(self, **kwargs):
         sorted_kwargs = {k: kwargs[k] for k in sorted(kwargs)}
         hash = hashlib.sha256(repr(sorted_kwargs).encode()).digest()
-        if hash not in self.__id_map:
-            self.__id_map[hash] = len(self.__id_map) + 1
+        if hash not in self._id_map:
+            self._id_map[hash] = len(self._id_map) + 1
 
         self.kwargs = sorted_kwargs
-        self.id = self.__id_map[hash]
+        self.id = self._id_map[hash]
         self.name = f"{self.__class__.__name__.lower()}_{self.id}"
 
     def __repr__(self):

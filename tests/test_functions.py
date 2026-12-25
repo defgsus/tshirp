@@ -11,6 +11,8 @@ class TestFunctions(TestBase):
         class F2(F.FunctionBase):
             pass
 
+        unused = F.Interpolation("linear")
+
         f1a = F1()
         f1b = F1(some="value")
         f2a = F2()

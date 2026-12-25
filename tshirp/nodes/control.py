@@ -1,4 +1,5 @@
 from .base import *
+from ..functions import Interpolation, InterpolationType
 
 
 class NoteOn(AudioNode):
@@ -45,9 +46,11 @@ class Control(AudioNode):
     def __init__(
             self,
             name: str,
+            interpolation: InterpolationType = "linear",
     ):
         super().__init__()
         self.name = name
+        self.interpolation = Interpolation(interpolation)
         self.index = 0  # assigned by compiler.get_kernel_code()
         self.t = 0.
         self.value = 0.
@@ -71,6 +74,7 @@ class Control(AudioNode):
             if self.t >= 1.:
                 self.t = 1.
                 self.step_size = 0.
-            self.value = self.value_a * (1. - self.t) + self.t * self.value_b
+            t = self.interpolation(self.t)
+            self.value = self.value_a * (1. - t) + t * self.value_b
 
         self.output = self.value

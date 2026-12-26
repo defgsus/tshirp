@@ -166,9 +166,6 @@ class ADSR(AudioNode):
                 self.stage = self.RELEASE
                 self.value = self.output ** (1. / self.exp)
                 self.release_time = self.release
-            elif event == self.NOTE_ON:
-                self.stage = self.ATTACK
-                self.value = 1. - (1. - self.output) ** (1. / self.exp)
 
         elif self.stage == self.DECAY:
             self.value = max(self.value - 1.0 / max(self.decay * self.sample_rate, 1.0), 0.0)
@@ -179,9 +176,6 @@ class ADSR(AudioNode):
                 self.stage = self.RELEASE
                 self.value = self.output ** (1. / self.exp)
                 self.release_time = self.release
-            elif event == self.NOTE_ON:
-                self.stage = self.ATTACK
-                self.value = 1. - (1. - self.output) ** (1. / self.exp)
 
         elif self.stage == self.SUSTAIN:
             self.value = 0.
@@ -199,12 +193,13 @@ class ADSR(AudioNode):
             self.output = self.value ** self.exp
             if self.value <= 0.0:
                 self.stage = self.IDLE
-            if event == self.NOTE_ON:
-                self.stage = self.ATTACK
-                self.value = 1. - (1. - self.output) ** (1. / self.exp)
 
         else:
             self.value = 0.
             self.output = 0.
             if event == self.NOTE_ON:
                 self.stage = self.ATTACK
+
+        if event == self.NOTE_ON:
+            self.stage = self.ATTACK
+            self.value = 1. - (1. - self.output) ** (1. / self.exp)

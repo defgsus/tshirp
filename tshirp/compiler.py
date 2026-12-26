@@ -28,6 +28,10 @@ class CodeRewriter(ast.NodeTransformer):
         self.node_globals = self.node._annotations(Global)
         self.node_params = self.node._annotations(Parameter)
         self.node_states = self.node._annotations(State)
+        self.node_const_vars = {
+            name: getattr(self.node, name)
+            for name in self.node._annotations(ConstantVar)
+        }
         self.state_variables: dict[str, int | float] = {}
         self.function_calls: set[FunctionBase] = set()
 
@@ -44,7 +48,12 @@ class CodeRewriter(ast.NodeTransformer):
         name = node.attr
         value = getattr(self.node, name, None)
         is_write = isinstance(node.ctx, ast.Store)
-        if isinstance(value, AudioNode):
+        if name in self.node_const_vars:
+            if is_write:
+                raise CompileError(f"Cannot assign to ConstantVar self.{name}")
+            return ast.Constant(self.node_const_vars[name])
+
+        elif isinstance(value, AudioNode):
             if is_write:
                 raise CompileError(f"Cannot assign to input self.{name}")
             return ast.Name(id=value.output_name, ctx=ast.Load())
@@ -253,6 +262,8 @@ num_channels, num_frames = output.shape
 for channel in range(num_channels):
 {textwrap.indent(state_in_code, "    ")}
     for frame in range(num_frames):
+        current_sample = frame_start_sample + frame;
+        current_second = current_sample / sample_rate;
 {textwrap.indent(proc_code, "        ")}
         output[channel, frame] = {out_expr}
 {textwrap.indent(state_out_code, "    ")}
@@ -284,6 +295,7 @@ def kernel(
     state_i64: IntArray, 
     notes: AudioArray,
     controls: AudioArray,
+    frame_start_sample: int,
     sample_rate: int{extra_params}
 ):
 {textwrap.indent(proc_code, "    ")}

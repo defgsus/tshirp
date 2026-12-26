@@ -53,3 +53,19 @@ class TestCompiler(TestBase):
         node = MyNode()
         with self.assertRaises(CompileError):
             AudioKernel(node)
+
+    def test_compiler_constantvar(self):
+        class MyNode(AudioNode):
+            CONST1: ConstantVar = 1
+            CONST2: ConstantVar = 2.
+
+            def __call__(self):
+                self.output = self.CONST1 + self.CONST2
+
+        node = MyNode()
+        code = get_kernel_code(node).code
+        #print(code)
+        self.assertIn(
+            f"{node.output_name} = 1 + 2.0",
+            code,
+        )

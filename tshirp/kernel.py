@@ -63,20 +63,13 @@ class AudioKernel:
         }
 
     def benchmark(self, num_blocks: int = 500):
-        state_f32 = self._state_f32.copy()
-        state_i64 = self._state_i64.copy()
+        output = np.zeros((self.block_size, 1), dtype=np.float32)
         for i in range(num_blocks + 1):
             if i == 1:
                 start_time = time.time()
-            self._kernel(
-                self._buffer,
-                state_f32,
-                state_i64,
-                self._notes,
-                self._controls,
-                self.sample_rate,
-                **self._code.const_vars,
-                **self._state_buffers,
+            self.generate(
+                frames=self.block_size,
+                output=output,
             )
         took = time.time() - start_time
         sam_per_sec = self.block_size * num_blocks / took
@@ -191,6 +184,7 @@ class AudioKernel:
             self._state_i64,
             self._notes,
             self._controls,
+            self._position,
             self.sample_rate,
             **self._code.const_vars,
             **self._state_buffers,

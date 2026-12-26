@@ -14,6 +14,8 @@ class Global(Any):
     pass
 class Constant(Any):
     pass
+class ConstantVar(Any):
+    pass
 class Parameter(Any):
     pass
 class State(Any):
@@ -31,6 +33,8 @@ class AudioNode:
     num_frames: Global
     notes: Global
     controls: Global
+    current_sample: Global
+    current_second: Global
 
     _trigger_stack: list["AudioNode"] = []
 
@@ -43,6 +47,8 @@ class AudioNode:
         self.frame = 0
         self.num_channels = 1
         self.num_frames = 1
+        self.current_sample = 0
+        self.current_seconds = 0.
         self.notes = [[[0, 0]] * self.num_frames] * self.num_channels
         self.controls = [[[0]] * self.num_frames] * self.num_channels
         self.output: float = 0.

@@ -72,7 +72,10 @@ from .osc import (
     Tri,
 )
 from .wt import (
-    Harmonics,
-    HarmonicSaw,
-    HarmonicSquare,
+    WTHarmonics,
+    WTPulse,
+    WTSaw,
+    WTSpike,
+    WTSquare,
+    WTTri,
 )

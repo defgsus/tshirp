@@ -35,7 +35,7 @@ class WavetableBase(AudioNode):
         self.output = t1 + (t2 - t1) * frac
 
 
-class Harmonics(WavetableBase):
+class WTHarmonics(WavetableBase):
 
     def __init__(
             self,
@@ -45,6 +45,14 @@ class Harmonics(WavetableBase):
             phases: Iterable[float] | None = None,
             size: int = 4096,
     ):
+        """
+        Create a wavetable with harmonic frequency components.
+        :param harmonics: iterable of float with amplitudes for 1st, 2nd, 3rd, ... harmonic
+        :param freq: AudioArg, frequency of wavetable oscillator
+        :param phase: AudioArg, phase modulation of wavetable oscillator
+        :param phases: optional iterable of float with phases for each harmonic [0, 1]
+        :param size: int, size of the generated wavetable
+        """
         if phases is None:
             phases = [0.] * len(harmonics)
         else:
@@ -63,16 +71,39 @@ class Harmonics(WavetableBase):
 
 
 
-class HarmonicSquare(Harmonics):
+class WTSquare(WTHarmonics):
     def __init__(self, freq: AudioArg, phase: AudioArg = 0., n: int = 50, size: int = 4096):
-        t = np.arange(n)
-        t = 1 / (1+t)
+        t = np.arange(n) + 1
+        t = 1 / t
         t[1::2] = 0
         super().__init__(harmonics=t, freq=freq, phase=phase, size=size)
 
 
-class HarmonicSaw(Harmonics):
+class WTSaw(WTHarmonics):
     def __init__(self, freq: AudioArg, phase: AudioArg = 0., n: int = 50, size: int = 4096):
-        t = np.arange(n)
-        t = 1 / (1+t)
-        super().__init__(harmonics=-t, freq=freq, phase=phase, size=size)
+        t = np.arange(n) + 1
+        t = -1 / t
+        super().__init__(harmonics=t, freq=freq, phase=phase, size=size)
+
+
+class WTTri(WTHarmonics):
+    def __init__(self, freq: AudioArg, phase: AudioArg = 0., n: int = 50, size: int = 4096):
+        t = np.arange(n) + 1
+        t = 1 / (t ** 2)
+        t[1::2] = 0
+        t[2::4] *= -1
+        super().__init__(harmonics=t, freq=freq, phase=phase, size=size)
+
+
+class WTPulse(WTHarmonics):
+    def __init__(self, freq: AudioArg, phase: AudioArg = 0., width: float = .5, n: int = 50, size: int = 4096):
+        t = np.arange(n) + 1
+        t = np.sin(np.pi * t * width) / t
+        super().__init__(harmonics=t, freq=freq, phase=phase, phases=[.25] * n, size=size)
+
+
+class WTSpike(WTHarmonics):
+    def __init__(self, freq: AudioArg, phase: AudioArg = 0., width: float = .5, n: int = 50, size: int = 4096):
+        t = np.arange(n) + 1
+        t = np.sin(np.pi * t * width) / t
+        super().__init__(harmonics=t, freq=freq, phase=phase, phases=[.5] * n, size=size)

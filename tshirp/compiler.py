@@ -1,3 +1,4 @@
+import collections
 import dataclasses
 import hashlib
 import itertools
@@ -152,14 +153,49 @@ def {func.name}({sig.format()[1:-1]}):
 """.strip()
 
 
+def order_nodes(nodes: list[AudioNode]):
+    result: list[AudioNode] = []
+    placed: set[AudioNode] = set()
+    waiting: dict = collections.defaultdict(list)  # input -> nodes waiting for it
+
+    for node in nodes:
+        if isinstance(getattr(node, "input", None), AudioNode):
+            print("node", node.id, "input", node.input.id)
+            if node.input not in placed:
+                waiting[node.input].append(node)
+                continue
+
+        stack = [node]
+        while stack:
+            n = stack.pop()
+            result.append(n)
+            placed.add(n)
+            stack.extend(reversed(waiting.pop(n, [])))
+
+    if waiting:
+        raise ValueError("Cycle, or an input that isn't in the list")
+
+    return result
+
+
 def get_kernel_code(output_node: AudioNode) -> KernelCode:
     nodes: list[AudioNode] = []
     seen = set()
     _collect_nodes(output_node, nodes, seen)
 
+    if 0:
+        print("COMPILING", output_node)
+        print("before ordering:")
+        for n in nodes:
+            print("-", n.id, n.__class__.__name__)
+        nodes = order_nodes(nodes)
+        print("after ordering:")
+        for n in nodes:
+            print("-", n.id, n.__class__.__name__)
+
     state_vars: dict[str, VariableType] = {}
     const_vars: dict[str, Any] = {}
-    node_statements: list[ast.stmt] = []
+    node_statements: dict[str, list[ast.stmt]] = {}
     function_calls: set[FunctionBase] = set()
 
     # map Control.name to Control.index
@@ -174,7 +210,7 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
     # fetch ast statements, state vars and const vars
     for node in nodes:
         code = get_node_code(node)
-        node_statements.extend(code.statements)
+        node_statements[f"{node.__class__.__name__} {node.id}"] = code.statements
         function_calls |= code.function_calls
 
         for name, value in code.state_vars.items():
@@ -246,25 +282,32 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
                 extra_output_state_code.append(f"{n} = {node.output_name}")
     extra_output_state_code = "\n".join(extra_output_state_code)
 
-    module = ast.Module(body=node_statements, type_ignores=[])
-    ast.fix_missing_locations(module)
+    proc_code = []
+    for node_name, stmts in node_statements.items():
+        module = ast.Module(body=stmts, type_ignores=[])
+        ast.fix_missing_locations(module)
+        proc_code.append(f"\n# {node_name}")
+        proc_code.append(ast.unparse(module))
+    proc_code = "\n".join(proc_code)
+
     out_expr = ast.fix_missing_locations(ast.Expression(
         ast.Name(id=output_node.output_name, ctx=ast.Load())
     ))
-    proc_code = ast.unparse(module)
     out_expr = ast.unparse(out_expr)
 
     if extra_output_state_code:
-        proc_code = f"{proc_code}\n{extra_output_state_code}"
+        proc_code = f"{proc_code}\n\n# output->state for feedback\n{extra_output_state_code}"
 
     proc_code = textwrap.dedent(f"""
 num_channels, num_frames = output.shape
 for channel in range(num_channels):
-{textwrap.indent(state_in_code, "    ")}
+{textwrap.indent(state_in_code, " " * 4)}
     for frame in range(num_frames):
         current_sample = frame_start_sample + frame;
         current_second = current_sample / sample_rate;
-{textwrap.indent(proc_code, "        ")}
+{textwrap.indent(proc_code, " " * 8)}
+
+        # final output
         output[channel, frame] = {out_expr}
 {textwrap.indent(state_out_code, "    ")}
 """).strip()

@@ -81,7 +81,7 @@ class Pulse(AudioNode):
         if self.samples == 0:
             self.value = 1.
             self.samples = np.int64(max(1., 1. / self.freq * self.sample_rate)) - 1
-            if isinstance(self.width, np.int64):
+            if isinstance(self.width, (int, np.int64)):
                 self.samples_width = self.samples - self.width
             else:
                 self.samples_width = self.samples - np.int64(self.samples * self.width)

@@ -12,6 +12,9 @@ from tshirp.kernel import AudioKernel
 
 class TestBase(unittest.TestCase):
     maxDiff = None
+    
+    def setUp(cls):
+        AudioNode.reset_ids()
 
     def node_code(self, node: AudioNode) -> str:
         code = get_node_code(node)

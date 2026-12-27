@@ -1,6 +1,5 @@
-import ast
-
 from .base import *
+from .base import _repr
 
 
 class Op1Node(AudioNode):
@@ -46,6 +45,9 @@ class Op2Node(AudioNode):
         self.op = op
         self.right = right
 
+    def _repr(self, seen: "set[AudioNode]"):
+        return f"{_repr(self.left, seen)} {self.op} {_repr(self.right, seen)}"
+
     def _ast_statements(self) -> list[ast.stmt]:
         left = self.left.output_name if isinstance(self.left, AudioNode) else self.left
         right = self.right.output_name if isinstance(self.right, AudioNode) else self.right
@@ -58,26 +60,3 @@ class Op2Node(AudioNode):
             expr = f"{left} {self.op} {right}"
 
         return ast.parse(f"{self.output_name} = {expr}").body
-
-        left = self.left.output_expr() if isinstance(self.left, AudioNode) else ast.Constant(self.left)
-        right = self.right.output_expr() if isinstance(self.right, AudioNode) else ast.Constant(self.right)
-        op = self.AST_OPS[self.op]
-
-        if issubclass(op, ast.cmpop):
-            expr = ast.Compare(left, [op()], [right])
-        elif self.op in ("|", "&"):
-            expr = ast.BinOp(
-                ast.Call(ast.Attribute(ast.Name("np"), "int64"), [left], []),
-                op(),
-                ast.Call(ast.Attribute(ast.Name("np"), "int64"), [right], []),
-            )
-        else:
-            expr = ast.BinOp(left, op(), right)
-
-        return [
-            ast.Assign(
-                [self.output_expr()],
-                expr,
-                lineno=1,
-            )
-        ]

@@ -60,10 +60,15 @@ class AudioNode:
         static_id_counter = 0
 
     def __repr__(self):
+        return self._repr(set())
+
+    def _repr(self, seen: "set[AudioNode]"):
+        params = self._annotations(Parameter)
         args = ", ".join(
-            f"{key}={repr(value)}"
+            f"{key}={_repr(value, seen)}"
             for key, value in self.__dict__.items()
             if not key.startswith("_")
+                and key in params
         )
         return f"{self.__class__.__name__}({args})"
 
@@ -81,7 +86,7 @@ class AudioNode:
         for c in self.__class__.mro():
             annot = getattr(c, "__annotations__", {})
             for name, typ in annot.items():
-                if inspect.isclass(typ) and issubclass(typ, cls) and name not in ret:
+                if isinstance(typ, type) and issubclass(typ, cls) and name not in ret:
                     ret.append(name)
         return ret
 
@@ -232,3 +237,12 @@ class AudioNode:
     def __and__(self, other: AudioArg):
         from .op import Op2Node
         return Op2Node(self, "&", other)
+
+
+def _repr(anything, seen: set):
+    if isinstance(anything, AudioNode):
+        if anything in seen:
+            return "..."
+        seen.add(anything)
+        return anything._repr(seen)
+    return repr(anything)

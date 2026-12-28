@@ -35,6 +35,7 @@ class AudioNode:
     controls: Global
     current_sample: Global
     current_second: Global
+    output: State
 
     _trigger_stack: list["AudioNode"] = []
 
@@ -51,8 +52,7 @@ class AudioNode:
         self.current_seconds = 0.
         self.notes = [[[0, 0]] * self.num_frames] * self.num_channels
         self.controls = [[[0]] * self.num_frames] * self.num_channels
-        self.output: float = 0.
-        self._extra_output_state_vars: set[str] = set()
+        self.output = 0.
 
     @classmethod
     def reset_ids(cls):
@@ -122,13 +122,6 @@ class AudioNode:
                             ret.append(v)
                             ret_set.add(v)
         return ret
-
-    def _add_output_state(self, name: str):
-        """
-        Store the output to this state variable as well.
-        :param name: variable name
-        """
-        self._extra_output_state_vars.add(name)
 
     @classmethod
     def _push_trigger(cls, node: "AudioNode"):

@@ -6,6 +6,7 @@ from tests.base import *
 class TestFeedback(TestBase):
 
     def test_feedback_no_input(self):
+        """Feedbacks without input should compile without complaining"""
         fb = Feedback()
         output = AudioEngine(fb).generate(1000)
         self.assertEqual(0, output.max())
@@ -14,7 +15,7 @@ class TestFeedback(TestBase):
         fb = Feedback()
         node = Pulse(1.)
         node = node + .5 * Delay(fb, .25)
-        fb.set_input(node)
+        fb.input = node
         self.assert_node_audio(node, [
             "#...............................................................................",
             "................................................................................",
@@ -35,15 +36,10 @@ class TestFeedback(TestBase):
             "................................................................................",
         ])
 
-    @unittest.skip("Not yet supported")
     def test_feedback_unused_node(self):
-        """
-        Currently, the loop can not be resolved by the compiler and the
-        Delay note uses Pulse(1.) + fb as input, which is not yet defined
-        """
         fb = Feedback()
-        node = Pulse(1.) + fb
-        fb.set_input(Delay(node, .25))
+        node = Pulse(1.) + fb * .5
+        fb.input = Delay(node, .25)
         self.assert_node_audio(node, [
             "#...............................................................................",
             "................................................................................",

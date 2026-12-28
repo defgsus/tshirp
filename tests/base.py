@@ -12,7 +12,7 @@ from tshirp.kernel import AudioKernel
 
 class TestBase(unittest.TestCase):
     maxDiff = None
-    
+
     def setUp(cls):
         AudioNode.reset_ids()
 
@@ -101,12 +101,11 @@ class TestBase(unittest.TestCase):
     ):
         try:
             output = engine.generate(int(seconds * engine.sample_rate))
+            self.assert_audio(output, expected_lines)
         except:
             for node in engine.nodes:
                 print(self.kernel_code(node))
             raise
-        self.assert_audio(output, expected_lines)
-
 
     def assert_audio_equal(
             self,

@@ -18,10 +18,10 @@ def instrument_1() -> AudioNode:
         f = NoteFreq()
 
         fb = Feedback()
-        node = Oscillator(f, phase=fb * .3 * AD(1, 3, exp=5))
-        fb.set_input(node)
+        node = Sin(f, phase=fb * .3 * AD(1, 3, exp=5))
+        fb.input = node
 
-        node = Filter(node, freq=f * 3) * AD(0.01, 4., exp=6)
+        node = FilterLP(node, freq=f * 3) * AD(0.01, 4., exp=6)
 
     return node * .2
 
@@ -30,10 +30,10 @@ def instrument_2() -> AudioNode:
     with NoteOn():
         f = NoteFreq()
 
-        vibra = Oscillator(5 + 7 * Random(seed=23 + Channel())) * (.1 + AD(3, 3))
-        node = HarmonicSaw(f/4 + vibra)
-        node += HarmonicSquare(f + vibra, phase=.3*node)
-        node = Filter(
+        vibra = Sin(5 + 7 * Random(seed=23 + Channel())) * (.1 + AD(3, 3))
+        node = WTSaw(f/4 + vibra)
+        node += WTSquare(f + vibra, phase=.3*node)
+        node = FilterLP(
             node,
             freq=f * (.05 + 2 * AD(3, 3, exp=5)),
             reso=.5

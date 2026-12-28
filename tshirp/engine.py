@@ -1,3 +1,5 @@
+import textwrap
+import time
 from typing import Iterable
 
 import numpy as np
@@ -169,3 +171,25 @@ class AudioEngine:
             status: sounddevice.CallbackFlags,
     ) -> None:
         self.generate(frames_or_seconds=frames, output=outdata)
+
+    def benchmark(self, num_blocks: int = 128):
+        output = np.zeros((self.block_size, 1), dtype=np.float32)
+        block_seconds = []
+        for i in range(num_blocks + 1):
+            block_start_time = time.time()
+            if i == 1:
+                start_time = block_start_time
+            self.generate(self.block_size, output=output)
+            if i > 0:
+                block_seconds.append(time.time() - block_start_time)
+
+        seconds = time.time() - start_time
+        samples_per_sec = num_blocks * self.block_size / seconds
+        block_seconds = np.array(block_seconds)
+        block_sps = self.block_size / block_seconds
+        print(textwrap.dedent(f"""
+        -- benchmark (block_size={self.block_size}, sample_rate={self.sample_rate}) --
+        samples per second: {int(samples_per_sec):,}
+        speed-up:           {samples_per_sec / self.sample_rate:,.3f} x real-time
+        sps per block:      min {int(block_sps.min()):,}, max {int(block_sps.max()):,}, mean {int(block_sps.mean()):,}
+        """))

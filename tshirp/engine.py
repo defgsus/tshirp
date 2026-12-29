@@ -172,7 +172,7 @@ class AudioEngine:
     ) -> None:
         self.generate(frames_or_seconds=frames, output=outdata)
 
-    def benchmark(self, num_blocks: int = 128):
+    def benchmark(self, num_blocks: int = 1024):
         output = np.zeros((self.block_size, 1), dtype=np.float32)
         block_seconds = []
         for i in range(num_blocks + 1):

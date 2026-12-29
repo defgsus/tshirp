@@ -53,7 +53,11 @@ from .math import (
     ClampMax,
     ClampMin,
 )
-from .mix import Mix
+from .mix import (
+    Max,
+    Min,
+    Mix,
+)
 from .noise import (
     Random,
     RandomAt,

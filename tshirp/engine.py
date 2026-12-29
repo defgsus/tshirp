@@ -43,6 +43,7 @@ class AudioEngine:
             for i, node in enumerate(self.nodes)
         )
         self._stream: sounddevice.OutputStream | None = None
+        self._buffer = np.zeros((1, self.block_size), dtype=np.float32)
 
     @property
     def stream(self):
@@ -136,29 +137,32 @@ class AudioEngine:
             raise TypeError(f"Expected frames_or_seconds to be int or float, got {type(frames_or_seconds).__name__}")
 
         if output is None:
-            output = np.empty((frames, 1), dtype=np.float32)
+            next_blocksize = (frames + self.block_size - 1) // self.block_size * self.block_size
+            output = np.zeros((1, next_blocksize), dtype=np.float32)
 
         if frames <= self.block_size:
             for i, kernel in enumerate(self.kernels):
-                kernel.generate(frames=frames, output=output, add_to_output=i > 0, clip=False)
+                kernel.generate(output=output, add_to_output=i > 0, clip=False)
 
         else:
             frames_generated = 0
             while frames_generated < frames:
-                block_frames = min(self.block_size, frames - frames_generated)
                 for i, kernel in enumerate(self.kernels):
                     kernel.generate(
-                        frames=block_frames,
-                        output=output[frames_generated: frames_generated + block_frames],
+                        output=output[:, frames_generated: frames_generated + self.block_size],
                         add_to_output=i > 0,
                         clip=False,
                     )
-                frames_generated += block_frames
+                frames_generated += self.block_size
 
         if self.volume != 1.:
             np.multiply(output, self.volume, out=output)
+
         if clip:
             np.clip(output, -1., 1., out=output)
+
+        if output.shape[1] != frames:
+            output = output[:, :frames]
 
         return output
 
@@ -169,10 +173,11 @@ class AudioEngine:
             time_info,
             status: sounddevice.CallbackFlags,
     ) -> None:
-        self.generate(frames_or_seconds=frames, output=outdata)
+        self.generate(frames_or_seconds=frames, output=self._buffer)
+        outdata[:] = self._buffer.transpose()
 
     def benchmark(self, num_blocks: int = 1024):
-        output = np.zeros((self.block_size, 1), dtype=np.float32)
+        output = np.zeros((1, self.block_size), dtype=np.float32)
         block_seconds = []
         for i in range(num_blocks + 1):
             block_start_time = time.time()

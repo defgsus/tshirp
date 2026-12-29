@@ -42,6 +42,10 @@ class OutputStream:
         self.close()
 
     def pull_blocks(self, num_blocks: int = 1):
+        """
+        Call the callback `num_blocks` times and return concatenated output
+        of shape (1, num_blocks * block_size)
+        """
         assert self.active, "stream not started"
         blocks = []
         for _ in range(num_blocks):
@@ -54,4 +58,4 @@ class OutputStream:
             if not self.active:
                 break
 
-        return np.concatenate(blocks)
+        return np.concatenate(blocks).transpose()

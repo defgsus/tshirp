@@ -44,10 +44,10 @@ class TestBase(unittest.TestCase):
         if audio.ndim == 1:
             return audio
         elif audio.ndim == 2:
-            if audio.shape[-1] == 1:
-                return audio[:, 0]
+            if audio.shape[0] == 1:
+                return audio[0]
 
-        raise ValueError(f"Expected audio of shape (N,) or (N, 1), got {audio.shape}")
+        raise ValueError(f"Expected audio of shape (N,) or (1, N), got {audio.shape}")
 
     def dump_audio(
             self,
@@ -91,6 +91,21 @@ class TestBase(unittest.TestCase):
             lines = f"\n".join(f'"{line}",' for line in lines)
             raise AssertionError(
                 f"Expected:\n{expected_lines}\nGot:\n{lines}"
+            )
+
+    def assert_audio_multichan(
+            self,
+            audio: AudioArray,
+            expected_lines: list[list[str]],
+    ):
+        if audio.ndim != 2:
+            raise AssertionError(f"Expected 2D audio array, got {audio.shape}")
+        for i, (chan, exp_lines) in enumerate(zip(audio, expected_lines)):
+            with self.subTest(channel=i):
+                self.assert_audio(chan, exp_lines)
+        if audio.shape[0] != len(expected_lines):
+            raise AssertionError(
+                f"Number of channels does not match, expected {len(expected_lines)}, got {audio.shape[0]}"
             )
 
     def assert_node_audio(
@@ -138,7 +153,7 @@ class TestBase(unittest.TestCase):
     def sample(self, node: AudioNode, pos: int = 0, clip: bool = False) -> np.float32:
         engine = AudioEngine(node)
         try:
-            return engine.generate(pos + 1, clip=clip)[pos][0]
+            return engine.generate(pos + 1, clip=clip)[0, pos]
         except:
             print(self.kernel_code(node))
             raise

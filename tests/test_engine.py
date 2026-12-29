@@ -18,6 +18,8 @@ class TestEngine(TestBase):
     def test_engine_volume(self):
         engine = AudioEngine(Sin(1), volume=.33)
         output = engine.generate(1.)
+        self.assertEqual((1, engine.sample_rate), output.shape)
+        self.assertEqual(0, np.isnan(output).sum())
         self.assertEqual(.33, output.max())
         self.assertEqual(-.33, output.min())
 
@@ -33,17 +35,19 @@ class TestEngine(TestBase):
     def test_engine_position(self):
         engine = AudioEngine(Sin(1))
         engine.generate(10000)
-        self.assertEqual(10000, engine.position)
-        self.assertEqual(10000 / engine.sample_rate, engine.second)
+        next_blocksize = (10000 + engine.block_size - 1) // engine.block_size * engine.block_size
+        self.assertEqual(next_blocksize, engine.position)
+        self.assertEqual(next_blocksize / engine.sample_rate, engine.second)
 
     def test_engine_two_nodes(self):
         engine = AudioEngine(
             Sin(1.) * .5,
             Sin(2.) * .5,
+            sample_rate=48000,
         )
-        output = engine.generate(engine.sample_rate)
-        self.assertEqual((engine.sample_rate, 1), output.shape)
-        self.assertEqual(engine.sample_rate, engine.position)
+        output = engine.generate(1.)
+        self.assertEqual((1, engine.sample_rate), output.shape)
+        self.assertEqual(48128, engine.position)
         self.assert_audio(output, [
             "................................................................................",
             "........########................................................................",

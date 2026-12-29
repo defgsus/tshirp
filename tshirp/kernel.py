@@ -13,7 +13,17 @@ from .util import midi_to_freq
 
 
 class AudioKernel:
+    """
+    Wrapper around a network of AudioNodes for compiling, processing and control flow.
 
+    The node network is compiled in the constructor.
+
+    `AudioKernel.note_on()` and other methods allow scheduling inputs values.
+
+    `AudioKernel.generate()` calls the compiled kernel and generates one block of audio samples.
+
+    All methods are thread-safe with respect to `AudioKernel.generate`.
+    """
     def __init__(
             self,
             node: AudioNode,
@@ -21,6 +31,14 @@ class AudioKernel:
             sample_rate: int = 48000,
             block_size: int = 1024,
     ):
+        """
+        Create a new AudioKernel for the given AudioNode network.
+
+        :param node: AudioNode, the output node of the audio network
+        :param num_channels: int, number of polyphonic channels
+        :param sample_rate: int, number of samples per second
+        :param block_size: int, size of one buffer
+        """
         self.num_channels = num_channels
         self.sample_rate = sample_rate
         self.block_size = block_size
@@ -64,13 +82,32 @@ class AudioKernel:
 
     @property
     def position(self) -> int:
+        """
+        Returns the current sample position, aligned to self.block_size
+        """
         return self._position
 
     @property
     def second(self) -> float:
+        """
+        Returns the current sample position in seconds, aligned to self.block_size
+        """
         return self._position / self.sample_rate
 
     def note_on(self, position: int | float, freq: int | float, velocity: float = 1.):
+        """
+        Schedule a note-on event at the absolute position.
+
+        Note-on events are always preceded by a note-off, so the note-on event happens 1 sample
+        later as specified by `position`.
+
+        For polyphonic channels, note-on events are routed to the channel that contained the oldest
+        previous note-on event.
+
+        :param position: absolute position for the event, int for sample position, float for seconds
+        :param freq: float note frequency, int for note value (A4 = 69)
+        :param velocity: float value for velocity/amplitude
+        """
         if isinstance(position, float):
             position = int(position * self.sample_rate)
         if isinstance(freq, int):
@@ -78,6 +115,16 @@ class AudioKernel:
         self._queue.put((position, {"note_on": {"freq": freq, "velocity": velocity}}))
 
     def note_off(self, position: int | float, freq: int | float):
+        """
+        Schedule a note-off event at position.
+
+        This turns off the note that was previously triggered with `note_on` and the same frequency.
+
+        If no active note with the frequency exists, nothing happens.
+
+        :param position: absolute position for the event, int for sample position, float for seconds
+        :param freq: float note frequency, int for note value (A4 = 69)
+        """
         if isinstance(position, float):
             position = int(position * self.sample_rate)
         if isinstance(freq, int):
@@ -85,10 +132,24 @@ class AudioKernel:
         self._queue.put((position, {"note_off": {"freq": freq}}))
 
     def notes_on(self, position: int | float, *freqs: int | float, velocity: float = 1.):
+        """
+        Schedule multiple note-on events at the absolute position.
+
+        :param position: absolute position for the event, int for sample position, float for seconds
+        :param freqs: one or more value of type float for note frequency or int for note value (A4 = 69)
+        :param velocity: float value for velocity/amplitude of all notes
+        """
         for freq in freqs:
             self.note_on(position, freq, velocity)
 
     def notes_off(self, position: int | float, *freqs: int | float):
+        """
+        Schedule multiple note-off events at the absolute position.
+
+        :param position: absolute position for the event, int for sample position, float for seconds
+        :param freqs: one or more value of type float for note frequency or int for note value (A4 = 69)
+        :param velocity: float value for velocity/amplitude of all notes
+        """
         for freq in freqs:
             self.note_off(position, freq)
 
@@ -100,6 +161,18 @@ class AudioKernel:
             ramp: int | float = 0,
             channel: int | None = None,
     ):
+        """
+        Schedule a control signal at an absolute position.
+
+        :param name: str, name of the `Control` node
+        :param position: absolute position for the event, int for sample position, float for seconds
+        :param value: float or int value
+        :param ramp: time to fade from current value to the new value.
+            int for samples, float for seconds. zero means set new value immediately.
+        :param channel: optionally control just one of the channels.
+            If None, all channels are controlled.
+        :return:
+        """
         if isinstance(position, float):
             position = int(position * self.sample_rate)
         if isinstance(ramp, int):
@@ -118,6 +191,19 @@ class AudioKernel:
             values_ramps: Iterable[tuple[int | float, int | float]],
             channel: int | None = None,
     ):
+        """
+        Schedule many control signals, starting at an absolute position.
+
+        :param name: str, name of the `Control` node
+        :param position: absolute position for the event, int for sample position, float for seconds
+        :param values_ramps: iterable of tuples of float or int values.
+            The first entry in the tuple is the value to be set.
+            The second entry defines the time to fade from current value to the next value.
+            int for samples, float for seconds. zero means set new value immediately.
+        :param channel: optionally control just one of the channels.
+            If None, all channels are controlled.
+        :return:
+        """
         if isinstance(position, float):
             position = int(position * self.sample_rate)
         for value, ramp in values_ramps:
@@ -133,14 +219,30 @@ class AudioKernel:
 
     def generate(
             self,
-            frames: int,
             output: AudioArray | None = None,
             add_to_output: bool = False,
             clip: bool = True,
+            multi_channel: bool = False,
     ) -> AudioArray:
-        if frames > self.block_size:
-            raise AssertionError(f"frames must be <= block_size {self.block_size}, got {frames}")
+        """
+        Generate one block of audio samples of size `block_size`
 
+        Note-on/off and control signals are handled for the block.
+
+        This method is thread-safe to all other methods. An audio-thread can call `generate`
+        repeatedly while another thread can schedule new control signals.
+
+        :param output: optional numpy float32 array. If not specified, the array is created
+            on the fly and returned. Must be at least of shape (1, block_size)
+            or (num_channels, block_size) when `multi_channel` is True.
+        :param add_to_output: if True and `output` is given as well, then add the current
+            audio block to the `output` array, otherwise replace the values.
+        :param clip: if True, clip the output to range [-1.0, 1.0]
+        :param multi_channel: bool.
+            If False, output is of shape (1, block_size) and all kernel channels are added together.
+            If True, output is of shape (num_channels, block_size)
+        :return: numpy float32 array. Either a newly allocated array or the provided `output` array
+        """
         # get from queue and push to heap
         try:
             while True:
@@ -151,20 +253,14 @@ class AudioKernel:
 
         self._notes, self._notes_next = self._notes_next, self._notes
         self._notes_next[:] = self._notes[:, -1:, :]
-        #self._notes[:] = self._notes[:, -1, :]
         self._controls[:] = 0.
         # fire heap events for block
-        while self._heap and self._heap[0][0] < self._position + frames:
+        while self._heap and self._heap[0][0] < self._position + self.block_size:
             sample, _, event = heapq.heappop(self._heap)
             self._handle_event(sample, event)
 
-        if output is None:
-            add_to_output = False
-            output = np.empty((frames, 1), dtype=np.float32)
-
-        buffer = self._buffer[:, :frames]
         self._kernel(
-            buffer,
+            self._buffer,
             self._state_f32,
             self._state_i64,
             self._notes,
@@ -174,16 +270,24 @@ class AudioKernel:
             **self._code.const_vars,
             **self._state_buffers,
         )
-        buffer = np.sum(buffer, axis=0, keepdims=True)
-        if clip:
-            np.clip(buffer, -1., 1., out=buffer)
 
-        if add_to_output:
-            output[:frames] += buffer.transpose()
+        if not multi_channel:
+            buffer = np.sum(self._buffer, axis=0, keepdims=True)
+            if clip:
+                np.clip(buffer, -1., 1., out=buffer)
         else:
-            output[:frames] = buffer.transpose()
+            buffer = self._buffer
+            if clip:
+                buffer = np.clip(buffer, -1., 1.)
 
-        self._position += frames
+        if add_to_output and output is not None:
+            output[:, :self.block_size] += buffer
+        elif output is None:
+            output = buffer.copy()
+        else:
+            output[:, :self.block_size] = buffer
+
+        self._position += self.block_size
 
         return output
 
@@ -194,14 +298,18 @@ class AudioKernel:
 
         if data := event.get("note_on"):
             ch = self._get_free_channel()
+            # write note-off first
             self._notes[ch, block_pos, :] = 0
+            # write note-on to all future samples
             self._notes[ch, block_pos+1:, 0] = data["velocity"]
             self._notes[ch, block_pos+1:, 1] = data["freq"]
+            # extend the note-on to the next block
             self._notes_next[ch, :, 0] = data["velocity"]
             self._notes_next[ch, :, 1] = data["freq"]
+            # store freq/channel mapping
             self._channel_note[ch] = data["freq"]
-            self._channel_note_age[ch] = sample
             self._note_to_channel[data["freq"]] = ch
+            self._channel_note_age[ch] = sample
 
         if data := event.get("note_off"):
             ch = self._note_to_channel.get(data["freq"])

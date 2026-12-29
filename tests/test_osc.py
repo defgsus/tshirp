@@ -212,7 +212,7 @@ class TestOsc(TestBase):
         self.assert_audio_equal([1, 1, 0, 0]*4, AudioEngine(node).generate(16))
 
     def test_osc_pulse_freq_fade(self):
-        node = Pulse(Sequence([4, 20], interpolation="linear"))
+        node = Pulse(Sequence([4, 20], length=1., interpolation="linear"))
         self.assert_node_audio(node, expected_lines=[
             "#..................#.........#.......#......#......#....#....#....#....#...#...#",
             "................................................................................",

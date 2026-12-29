@@ -95,14 +95,22 @@ class Sequence(AudioNode):
     def __init__(
             self,
             sequence: Iterable[int | float],
-            freq: AudioArg = 1.,
+            freq: "AudioArg | None" = None,
+            length: "AudioArg | None" = None,
             interpolation: InterpolationType = "step",
             loop: bool = False,
             trigger: AudioNode | None = None,
     ):
+        if (freq is None and length is None) or (
+                freq is not None and length is not None
+        ):
+            raise ValueError("Need to specify one of 'freq' or 'length'")
         super().__init__()
         self.sequence = np.array(sequence, dtype=np.float32)
-        self.freq = freq
+        if length is None:
+            self.freq = freq
+        else:
+            self.freq = 1. / length
         self.loop = int(loop)
         self.phase = 0.
         self.interpolation = Interpolation(interpolation)

@@ -196,7 +196,8 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
         function_calls |= code.function_calls
 
         for name, value in code.state_vars.items():
-            if name in state_vars:
+            if name in state_vars: # pragma nocover
+                # this can not really happen, start_vars are always suffixed with node.id
                 raise ValueError(f"Duplicate state variable '{name}' from node {node}")
             state_vars[name] = value
 
@@ -223,7 +224,8 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
         elif isinstance(value, int):
             state_vars_i64[name] = value
         elif isinstance(value, np.ndarray):
-            if name in const_vars:
+            if name in const_vars: # pragma nocover
+                # this can not really happen, const_vars are always suffixed with node.id
                 raise CompileError(f"state variable '{name}' duplicates name in const_vars")
             state_vars_buffer[name] = value
         else:
@@ -338,7 +340,7 @@ def compile_code_to_module(
     try:
         spec.loader.exec_module(mod)
         return mod
-    except:
+    except: # pragma nocover
         sys.modules.pop(module_name, None)
         raise
 

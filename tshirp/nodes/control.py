@@ -1,7 +1,7 @@
 from typing import Iterable
 
 from .base import *
-from ..functions import Interpolation, InterpolationType
+from ..functions import Interpolation, InterpolationType, InterpolationTypeNoStep
 
 
 class NoteOn(AudioNode):
@@ -48,9 +48,11 @@ class Control(AudioNode):
     def __init__(
             self,
             name: str,
-            interpolation: InterpolationType = "linear",
+            interpolation: InterpolationTypeNoStep = "linear",
     ):
         super().__init__()
+        if interpolation == "step":
+            raise ValueError("Step interpolation not supported by Control node")
         self.name = name
         self.interpolation = Interpolation(interpolation)
         self.index = 0  # assigned by compiler.get_kernel_code()

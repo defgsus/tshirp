@@ -209,20 +209,11 @@ class AudioKernel:
 
         if data := event.get("note_on"):
             ch = self._get_free_channel()
-            # print(f"NOTE ch={ch}, freq={data['freq']}")
-            #if block_pos > 0:
-            #    self._notes[ch, block_pos - 1, 0] = 0
-            if 0:
-                self._notes[ch, block_pos:, 0] = data["velocity"]
-                self._notes[ch, block_pos:, 1] = data["freq"]
-                self._notes_next[ch, :, 0] = data["velocity"]
-                self._notes_next[ch, :, 1] = data["freq"]
-            else:
-                self._notes[ch, block_pos, :] = 0
-                self._notes[ch, block_pos+1:, 0] = data["velocity"]
-                self._notes[ch, block_pos+1:, 1] = data["freq"]
-                self._notes_next[ch, :, 0] = data["velocity"]
-                self._notes_next[ch, :, 1] = data["freq"]
+            self._notes[ch, block_pos, :] = 0
+            self._notes[ch, block_pos+1:, 0] = data["velocity"]
+            self._notes[ch, block_pos+1:, 1] = data["freq"]
+            self._notes_next[ch, :, 0] = data["velocity"]
+            self._notes_next[ch, :, 1] = data["freq"]
             self._channel_note[ch] = data["freq"]
             self._channel_note_age[ch] = sample
             self._note_to_channel[data["freq"]] = ch
@@ -230,12 +221,8 @@ class AudioKernel:
         if data := event.get("note_off"):
             ch = self._note_to_channel.get(data["freq"])
             if ch is not None:
-                if 0:
-                    self._notes[ch, block_pos:, :] = 0
-                    self._notes_next[ch, :, :] = 0
-                else:
-                    self._notes[ch, block_pos+1:, :] = 0
-                    self._notes_next[ch, :, :] = 0
+                self._notes[ch, block_pos+1:, :] = 0
+                self._notes_next[ch, :, :] = 0
                 self._channel_note[ch] = None
                 self._channel_note_age[ch] = None
                 self._note_to_channel.pop(data["freq"])

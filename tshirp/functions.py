@@ -46,6 +46,8 @@ class FunctionBase:
 
 
 InterpolationType = Literal["step", "linear", "cubic", "quintic", "heptic"]
+InterpolationTypeNoStep = Literal["linear", "cubic", "quintic", "heptic"]
+
 
 class Interpolation(FunctionBase):
     """

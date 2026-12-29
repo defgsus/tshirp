@@ -1,3 +1,4 @@
+from __future__ import annotations
 import textwrap
 import time
 from typing import Iterable
@@ -64,7 +65,7 @@ class AudioEngine:
     def stop(self) -> None:
         self.stream.stop()
 
-    def __enter__(self) -> "AudioEngine":
+    def __enter__(self) -> AudioEngine:
         self.start()
         return self
 

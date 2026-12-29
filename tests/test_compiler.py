@@ -1,4 +1,7 @@
+import inspect
+
 from tests.base import *
+from tshirp import compiler
 
 
 class SomeFuncNode(AudioNode):
@@ -105,4 +108,18 @@ class TestCompiler(TestBase):
         self.assertIn(
             f"{node.output_name} = 1 + 2.0",
             code,
+        )
+
+    def test_node_annotations_global(self):
+        node = Sin(1)
+        self.assertIn(
+            "sample_rate",
+            node._annotations(Global)
+        )
+
+    def test_node_annotations_param(self):
+        node = Sin(1)
+        self.assertEqual(
+            ["freq", "phase"],
+            node._annotations(Parameter)
         )

@@ -1,14 +1,18 @@
+from __future__ import annotations
 import ast
 import inspect
-from typing import Any, Type
+from typing import Any, Type, get_type_hints
 
 import numpy.typing as npt
 import numpy as np
 
 
-AudioArray = npt.NDArray[np.float32]
-AudioArg = "int | float | AudioNode"
-VariableType = float | int | tuple[int] | list[int]
+type AudioArray = npt.NDArray[np.float32]
+type AudioArg = int | float | AudioNode
+type VariableType = float | int | tuple[int] | list[int]
+type AudioNodeList = list[AudioNode]
+type AudioNodeSet = set[AudioNode]
+
 
 class Global(Any):
     pass
@@ -36,7 +40,7 @@ class AudioNode:
     current_sample: Global
     current_second: Global
 
-    _trigger_stack: list["AudioNode"] = []
+    _trigger_stack: AudioNodeList = []
 
     def __init__(self):
         global static_id_counter
@@ -61,7 +65,7 @@ class AudioNode:
     def __repr__(self):
         return self._repr(set())
 
-    def _repr(self, seen: "set[AudioNode]"):
+    def _repr(self, seen: AudioNodeSet):
         params = self._annotations(Parameter)
         args = ", ".join(
             f"{key}={_repr(value, seen)}"
@@ -82,11 +86,10 @@ class AudioNode:
 
     def _annotations(self, cls: Type) -> list[str]:
         ret = []
-        for c in self.__class__.mro():
-            annot = getattr(c, "__annotations__", {})
-            for name, typ in annot.items():
-                if isinstance(typ, type) and issubclass(typ, cls) and name not in ret:
-                    ret.append(name)
+        annot = get_type_hints(self.__class__)
+        for name, typ in annot.items():
+            if inspect.isclass(typ) and issubclass(typ, cls) and name not in ret:
+                ret.append(name)
         return ret
 
     def _ast_statements(self) -> list[ast.stmt]:
@@ -100,7 +103,7 @@ class AudioNode:
     def output_name(self) -> str:
         return f"output_{self.id}"
 
-    def parents(self) -> "list[AudioNode]":
+    def parents(self) -> AudioNodeList:
         """
         Get all contained AudioNodes, this includes:
         - AudioNode members
@@ -123,7 +126,7 @@ class AudioNode:
         return ret
 
     @classmethod
-    def _push_trigger(cls, node: "AudioNode"):
+    def _push_trigger(cls, node: AudioNode):
         cls._trigger_stack.append(node)
 
     @classmethod
@@ -132,7 +135,7 @@ class AudioNode:
             cls._trigger_stack.pop()
 
     @classmethod
-    def _current_trigger(cls) -> "AudioNode | None":
+    def _current_trigger(cls) -> AudioNode | None:
         return cls._trigger_stack[-1] if cls._trigger_stack else None
 
     def __hash__(self):

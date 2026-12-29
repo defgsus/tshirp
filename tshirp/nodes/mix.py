@@ -2,10 +2,15 @@ from .base import *
 
 
 class Mix(AudioNode):
+    """
+    Simply add all input nodes together
+    """
     nodes: Parameter
 
     def __init__(self, *nodes: AudioNode):
         super().__init__()
+        if not nodes:
+            raise ValueError("Expecting at least one AudioNode")
         self.nodes = nodes
 
     def __repr__(self):
@@ -19,3 +24,4 @@ class Mix(AudioNode):
         mix_stmt = " + ".join(values)
         code = f"{self.output_name} = {mix_stmt}"
         return ast.parse(code).body
+

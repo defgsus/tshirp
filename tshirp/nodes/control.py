@@ -95,8 +95,8 @@ class Sequence(AudioNode):
     def __init__(
             self,
             sequence: Iterable[int | float],
-            freq: "AudioArg | None" = None,
-            length: "AudioArg | None" = None,
+            freq: AudioArg | None = None,
+            length: AudioArg | None = None,
             interpolation: InterpolationType = "step",
             loop: bool = False,
             trigger: AudioNode | None = None,

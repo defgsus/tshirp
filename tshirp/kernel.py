@@ -171,7 +171,6 @@ class AudioKernel:
             int for samples, float for seconds. zero means set new value immediately.
         :param channel: optionally control just one of the channels.
             If None, all channels are controlled.
-        :return:
         """
         if isinstance(position, float):
             position = int(position * self.sample_rate)
@@ -202,7 +201,6 @@ class AudioKernel:
             int for samples, float for seconds. zero means set new value immediately.
         :param channel: optionally control just one of the channels.
             If None, all channels are controlled.
-        :return:
         """
         if isinstance(position, float):
             position = int(position * self.sample_rate)

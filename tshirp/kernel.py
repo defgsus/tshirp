@@ -62,21 +62,6 @@ class AudioKernel:
             for name, buf in self._code.state_vars_buffer.items()
         }
 
-    def benchmark(self, num_blocks: int = 500):
-        output = np.zeros((self.block_size, 1), dtype=np.float32)
-        for i in range(num_blocks + 1):
-            if i == 1:
-                start_time = time.time()
-            self.generate(
-                frames=self.block_size,
-                output=output,
-            )
-        took = time.time() - start_time
-        sam_per_sec = self.block_size * num_blocks / took
-        speedup = self.block_size * num_blocks / took / self.sample_rate
-        print(f"block_size: {self.block_size}, num_blocks={num_blocks}")
-        print(f"kernel:     {int(sam_per_sec):,} samples/sec, speedup x{speedup:.2f}")
-
     @property
     def position(self) -> int:
         return self._position
@@ -204,7 +189,7 @@ class AudioKernel:
 
     def _handle_event(self, sample: int, event: dict):
         block_pos = sample - self._position
-        if block_pos < 0:
+        if block_pos < 0: # pragma nocover
             return
 
         if data := event.get("note_on"):

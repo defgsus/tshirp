@@ -4,6 +4,12 @@ import tshirp.functions as F
 
 class TestFunctions(TestBase):
 
+    def test_function_repr(self):
+        self.assertEqual(
+            "Interpolation(type='quintic')",
+            repr(F.Interpolation("quintic"))
+        )
+
     def test_function_name(self):
         class F1(F.FunctionBase):
             pass
@@ -26,3 +32,7 @@ class TestFunctions(TestBase):
         self.assertEqual("f2_2", f2b.name)
         self.assertEqual("f2_2", f2c.name)
         self.assertEqual("f2_3", f2d.name)
+
+    def test_function_interpolation_invalid_type(self):
+        with self.assertRaises(ValueError):
+            F.Interpolation("unknown")(0.)

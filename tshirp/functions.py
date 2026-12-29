@@ -42,7 +42,7 @@ class FunctionBase:
             def __call__(self, a: float, b: float):
                 return "return a * b"
         """
-        raise NotImplementedError
+        raise NotImplementedError # pragma nocover
 
 
 InterpolationType = Literal["step", "linear", "cubic", "quintic", "heptic"]

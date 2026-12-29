@@ -60,3 +60,10 @@ class TestFeedback(TestBase):
             "................................................................................",
             "................................................................................",
         ])
+
+    def test_feedback_regression_1(self):
+        fb = Feedback()
+        node = Sin(1., phase=fb)
+        fb.input = node
+
+        self.assert_compiles(node)

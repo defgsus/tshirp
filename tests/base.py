@@ -33,6 +33,13 @@ class TestBase(unittest.TestCase):
             self.node_code(node).strip()
         )
 
+    def assert_compiles(self, node: AudioNode):
+        try:
+            AudioEngine(node).generate(1000)
+        except:
+            print(self.kernel_code(node))
+            raise
+
     def flat_array(self, audio: AudioArray) -> AudioArray:
         if audio.ndim == 1:
             return audio

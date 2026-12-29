@@ -119,8 +119,6 @@ def get_node_code(
 ) -> NodeCodeAST:
     statements = node._ast_statements()
     state_vars = {}
-    if output_is_state:
-        state_vars[node.output_name] = getattr(node, "output", 0.)
 
     function_calls = set()
     if not statements:
@@ -132,6 +130,9 @@ def get_node_code(
         function_calls = rewriter.function_calls
 
         statements.extend(fn.body)
+
+    if output_is_state:
+        state_vars[node.output_name] = getattr(node, "output", 0.)
 
     return NodeCodeAST(
         statements=statements,

@@ -12,5 +12,7 @@ class Feedback(AudioNode):
         self.input: AudioNode|None = input
 
     def __call__(self):
-        if self.input is not None:
+        if self.input is None:
+            self.output = 0.
+        else:
             self.output = self.input

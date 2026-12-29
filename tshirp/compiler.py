@@ -111,12 +111,16 @@ class KernelCode:
     control_names: list[str]
 
 
-def get_node_code(node: AudioNode, func_name: str = "__call__") -> NodeCodeAST:
+def get_node_code(
+        node: AudioNode,
+        func_name: str = "__call__",
+        output_is_state: bool = False,
+) -> NodeCodeAST:
     statements = node._ast_statements()
-    state_vars = {
-        # state_vars always includes node's output, even if not assigned to
-        node.output_name: getattr(node, "output", 0.)
-    }
+    state_vars = {}
+    if output_is_state:
+        state_vars[node.output_name] = getattr(node, "output", 0.)
+
     function_calls = set()
     if not statements:
         src = textwrap.dedent(inspect.getsource(getattr(type(node), func_name)))
@@ -159,10 +163,16 @@ def _collect_nodes(node: AudioNode, nodes: list[AudioNode], seen: set[AudioNode]
     nodes.append(node)
 
 
-def get_kernel_code(output_node: AudioNode) -> KernelCode:
+def collect_nodes(output_node: AudioNode) -> list[AudioNode]:
     nodes: list[AudioNode] = []
     seen = set()
     _collect_nodes(output_node, nodes, seen)
+    return nodes
+
+
+def get_kernel_code(output_node: AudioNode) -> KernelCode:
+    nodes = collect_nodes(output_node)
+    output_is_state = any(isinstance(n, Feedback) for n in nodes)
 
     state_vars: dict[str, VariableType] = {}
     const_vars: dict[str, Any] = {}
@@ -180,7 +190,7 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
 
     # fetch ast statements, state vars and const vars
     for node in nodes:
-        code = get_node_code(node)
+        code = get_node_code(node, output_is_state=output_is_state)
         node_statements[f"{node.__class__.__name__} {node.id}"] = code.statements
         function_calls |= code.function_calls
 

@@ -8,7 +8,8 @@ class TestFeedback(TestBase):
     def test_feedback_no_input(self):
         """Feedbacks without input should compile without complaining"""
         fb = Feedback()
-        output = AudioEngine(fb).generate(1000)
+
+        output = self.generate(fb, 1000)
         self.assertEqual(0, output.max())
 
     def test_feedback(self):

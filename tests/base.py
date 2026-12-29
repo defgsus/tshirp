@@ -140,3 +140,11 @@ class TestBase(unittest.TestCase):
             self.sample(node, pos, clip=clip),
             self.node_code(node)
         )
+
+    def generate(self, node: AudioNode, frames: int):
+        try:
+            engine = AudioEngine(node)
+            return engine.generate(frames)
+        except:
+            print(self.kernel_code(node))
+            raise

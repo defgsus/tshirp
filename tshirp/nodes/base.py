@@ -35,7 +35,6 @@ class AudioNode:
     controls: Global
     current_sample: Global
     current_second: Global
-    output: State
 
     _trigger_stack: list["AudioNode"] = []
 
@@ -52,7 +51,7 @@ class AudioNode:
         self.current_seconds = 0.
         self.notes = [[[0, 0]] * self.num_frames] * self.num_channels
         self.controls = [[[0]] * self.num_frames] * self.num_channels
-        self.output = 0.
+        self.output: float | np.float32 = 0.
 
     @classmethod
     def reset_ids(cls):

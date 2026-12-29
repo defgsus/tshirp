@@ -3,6 +3,7 @@ import dataclasses
 import hashlib
 import itertools
 import sys
+import tempfile
 import textwrap
 import ast
 import inspect
@@ -323,7 +324,7 @@ def kernel(
 
 def compile_code_to_module(
         src: str,
-        path: str|Path = Path(__file__).parent / ".cache",
+        path: str | Path = Path(tempfile.gettempdir()) / "tshirp-cache",
 ):
     h = hashlib.sha1(src.encode()).hexdigest()[:32]
     module_name = f"source_{h}"

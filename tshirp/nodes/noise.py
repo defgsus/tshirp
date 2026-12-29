@@ -45,7 +45,7 @@ class Random(AudioNode):
         self.value = 0.
         self.triggered = 0
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         if self.triggered == 0 and self.trigger > 0.:
             self.triggered = 1
             if self.state == 0:
@@ -78,7 +78,7 @@ class RandomAt(Random):
         """
         super().__init__(trigger, seed)
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         if self.triggered == 0 and self.trigger > 0.:
             self.triggered = 1
             if self.state == 0:
@@ -114,7 +114,7 @@ class Noise(AudioNode):
         self.seed = seed
         self.state = self.seed if isinstance(self.seed, int) else 0
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         if self.state == 0:
             self.state = np.int64(self.seed)
         self.state ^= self.state >> np.uint64(12)
@@ -154,7 +154,7 @@ class SmoothNoise(AudioNode):
         self.seed = seed
         self.interpolation = Interpolation(interpolation)
         self.slopes = slopes
-        if self.slopes and self.interpolation == "step":
+        if self.slopes and interpolation == "step":
             warnings.warn(f"interpolation='step' and slopes=True does not really work in {self}")
         self.slope = int(self.slopes)
         self.state = self.seed if isinstance(self.seed, int) else 0
@@ -162,7 +162,7 @@ class SmoothNoise(AudioNode):
         self.a = 0.
         self.b = 0.
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         t = self.phase
         f = self.interpolation(t)
 

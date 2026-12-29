@@ -22,7 +22,7 @@ class Delay(AudioNode):
         self.pos = 0
         self.buffer = np.zeros((buffer_size, ), dtype=np.float32)
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         read_pos_f = self.pos - self.seconds * self.sample_rate
         read_pos = int(read_pos_f)
         f = read_pos_f - read_pos

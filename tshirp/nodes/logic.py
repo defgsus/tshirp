@@ -11,7 +11,7 @@ class OnOff(AudioNode):
         super().__init__()
         self.value = 0.
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         self.value = 1. - self.value
         self.output = self.value
 
@@ -37,12 +37,12 @@ class Count(AudioNode):
         self.start = start
         self.trigger = trigger or self._current_trigger()
         if self.trigger is None:
-            raise ValueError(f"trigger must not be None")
+            raise ValueError(f"trigger is required")
         self.value = self.start if isinstance(self.start, int) else 0
         self.started = 0
         self.triggered = 0
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         if not self.started:
             self.started = 1
             self.value = self.start
@@ -68,12 +68,11 @@ class SampleAndHold(AudioNode):
         self.input = input
         self.trigger = trigger or self._current_trigger()
         if self.trigger is None:
-            raise ValueError(f"trigger must not be None")
+            raise ValueError(f"trigger is required")
         self.value = 0.
         self.triggered = 0
 
-
-    def __call__(self):
+    def __call__(self): # pragma nocover
         if self.triggered == 0 and self.trigger > 0.:
             self.triggered = 1
             self.value = self.input

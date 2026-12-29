@@ -24,7 +24,7 @@ class Decay(AudioNode):
         self.value = 0. if trigger else 1.
         self.triggered = 0
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         if self.triggered == 0 and self.trigger > 0.:
             self.value = 1.
             self.triggered = 1
@@ -66,7 +66,7 @@ class AttackDecay(AudioNode):
         self.value = 0.
         self.last_output = 0.
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         if self.triggered == 0 and self.trigger > 0.:
             if self.state == 0:
                 self.value = 1. - (1. - self.last_output) ** (1. / self.exp)
@@ -143,7 +143,7 @@ class ADSR(AudioNode):
         self.value = 0.
         self.release_time = 0.
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         event = 0
         if self.triggered in (0, 2) and self.trigger > 0.:
             event = self.NOTE_ON

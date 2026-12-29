@@ -16,7 +16,7 @@ class OscBase(AudioNode):
         self.phase = phase
         self.phase_state = 0.
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         self.phase_state += self.freq / self.sample_rate
         if self.phase_state > 1.:
             self.phase_state -= 1.
@@ -25,22 +25,22 @@ class OscBase(AudioNode):
         phase = (self.phase_state + self.phase) % 1.
         self.calc_output()
 
-    def calc_output(self):
+    def calc_output(self): # pragma nocover
         raise NotImplementedError
 
 
 class Sin(OscBase):
-    def calc_output(self):
+    def calc_output(self): # pragma nocover
         self.output = np.sin(phase * 2. * np.pi)
 
 
 class Saw(OscBase):
-    def calc_output(self):
+    def calc_output(self): # pragma nocover
         self.output = phase * 2. - 1.
 
 
 class Tri(OscBase):
-    def calc_output(self):
+    def calc_output(self): # pragma nocover
         self.output = (
             phase * 4. - 1.
             if phase <= .5 else
@@ -49,7 +49,7 @@ class Tri(OscBase):
 
 
 class Square(OscBase):
-    def calc_output(self):
+    def calc_output(self): # pragma nocover
         self.output = 1. if phase <= .5 else -1.
 
 
@@ -77,7 +77,7 @@ class Pulse(AudioNode):
         self.samples_width = 0
         self.value = 0.
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         if self.samples == 0:
             self.value = 1.
             self.samples = np.int64(max(1., 1. / self.freq * self.sample_rate)) - 1

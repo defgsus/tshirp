@@ -11,7 +11,7 @@ class Feedback(AudioNode):
         super().__init__()
         self.input: AudioNode|None = input
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         if self.input is None:
             self.output = 0.
         else:

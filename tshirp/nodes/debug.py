@@ -21,7 +21,7 @@ class Log(AudioNode):
         self.buffer = np.zeros(window_size, dtype=np.float32)
         self.buf_pos = 0
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         self.buffer[self.buf_pos] = self.input
         self.buf_pos += 1
         if self.buf_pos >= self.buffer.shape[0]:

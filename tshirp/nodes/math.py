@@ -12,8 +12,8 @@ class Clamp(AudioNode):
         self.min = min
         self.max = max
 
-    def __call__(self):
-        self.output = max(self.min, min(self.max, self.input))
+    def __call__(self): # pragma nocover
+        self.output = min(self.max, max(self.min, self.input))
 
 
 class ClampMin(AudioNode):
@@ -25,7 +25,7 @@ class ClampMin(AudioNode):
         self.input = input
         self.min = min
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         self.output = max(self.input, self.min)
 
 
@@ -38,5 +38,5 @@ class ClampMax(AudioNode):
         self.input = input
         self.max = max
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         self.output = min(self.input, self.max)

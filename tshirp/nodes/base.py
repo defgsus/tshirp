@@ -71,7 +71,7 @@ class AudioNode:
         )
         return f"{self.__class__.__name__}({args})"
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         """
         Override to implement the functionality for this node.
         - Read parameters, constants, states with `self.<name>`

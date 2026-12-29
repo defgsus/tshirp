@@ -21,7 +21,7 @@ class WavetableBase(AudioNode):
         self.phase_state = 0.
         self.table = table
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         self.phase_state += self.freq / self.sample_rate
         if self.phase_state > 1.:
             self.phase_state -= 1.

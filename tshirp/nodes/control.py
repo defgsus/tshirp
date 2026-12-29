@@ -11,7 +11,7 @@ class NoteOn(AudioNode):
     ):
         super().__init__()
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         self.output = self.notes[self.channel, self.frame, 0]
 
     def __enter__(self):
@@ -31,7 +31,7 @@ class NoteFreq(AudioNode):
         super().__init__()
         self.value = 0.
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         if self.notes[self.channel, self.frame, 0] > 0.:
             self.value = self.notes[self.channel, self.frame, 1]
         self.output = self.value
@@ -60,7 +60,7 @@ class Control(AudioNode):
         self.value_b = 0.
         self.step_size = 0.
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         i = np.int64(self.index) * 3
         on = self.controls[self.channel, self.frame, i]
         if on:
@@ -108,7 +108,7 @@ class Sequence(AudioNode):
         self.trigger = trigger or 0.
         self.triggered = 1 if not trigger else 0
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         if self.triggered == 0 and self.trigger > 0.:
             self.triggered = 1
             self.phase = 0.

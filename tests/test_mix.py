@@ -4,6 +4,13 @@ from tests.base import *
 
 class TestMix(TestBase):
 
+    def test_mix_repr(self):
+        node = Mix(Sin(1), Sin(2))
+        self.assertEqual(
+            "Mix(Sin(freq=1, phase=0.0), Sin(freq=2, phase=0.0))",
+            repr(node),
+        )
+
     def test_mix(self):
         node = Mix(Sin(1), Sin(2), Sin(3)) / 3.
         self.assert_node_audio(node, seconds=2., expected_lines=[

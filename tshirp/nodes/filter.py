@@ -18,7 +18,7 @@ class Follow(AudioNode):
         self.sec = sec
         self.value = 0.
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         self.value += (self.input - self.value) * (
             -np.expm1(np.log(0.01) / (self.sec * self.sample_rate))
         )
@@ -46,7 +46,7 @@ class FilterLP(AudioNode):
         self.ic1 = 0.
         self.ic2 = 0.
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         g = np.tan(np.pi * max(1., self.freq) / self.sample_rate)
         k = 2.0 - 2.0 * self.reso
         a1 = 1.0 / (1.0 + g * (g + k))
@@ -59,13 +59,13 @@ class FilterLP(AudioNode):
         self.ic2 = 2.0 * v2 - self.ic2
         self.calc_output()
 
-    def calc_output(self):
+    def calc_output(self): # pragma nocover
         self.output = v2
 
 
 class FilterHP(FilterLP):
 
-    def calc_output(self):
+    def calc_output(self): # pragma nocover
         self.output = self.input - v2
 
 
@@ -84,7 +84,7 @@ class FilterBP(AudioNode):
         self.hp = FilterHP(input, freq * (1. - width), reso)
         self.lp = FilterLP(self.hp, freq * (1. + width), reso)
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         self.output = self.lp
 
 
@@ -128,7 +128,7 @@ class FilterLP24(AudioNode):
         self.oldy3 = 0.
         self.oldy4 = 0.
     
-    def __call__(self):
+    def __call__(self): # pragma nocover
         f = 2.0 * max(1., self.freq) / self.sample_rate
         fc = f * (1.8 - 0.8 * f)
         fc2 = 2.0 * fc - 1.0
@@ -151,12 +151,12 @@ class FilterLP24(AudioNode):
         self.oldy4 = self.y4
         self.calc_output()
 
-    def calc_output(self):
+    def calc_output(self): # pragma nocover
         self.output = self.y4 * 4.
 
 
 class FilterHP24(FilterLP24):
-    def calc_output(self):
+    def calc_output(self): # pragma nocover
         self.output = self.input - self.y4 * 4.
 
 
@@ -175,5 +175,5 @@ class FilterBP24(AudioNode):
         self.hp = FilterHP24(input, freq * (1. - width), reso)
         self.lp = FilterLP24(self.hp, freq * (1. + width), reso)
 
-    def __call__(self):
+    def __call__(self): # pragma nocover
         self.output = self.lp

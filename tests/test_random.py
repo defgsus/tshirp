@@ -3,6 +3,23 @@ from tests.base import *
 
 class TestRandom(TestBase):
 
+    def test_random_warning_seed_zero(self):
+        msg = "A zero seed won't make any values"
+        with self.assertWarns(Warning, msg=msg):
+            Random(seed=0)
+        with self.assertWarns(Warning, msg=msg):
+            Noise(seed=0)
+        with self.assertWarns(Warning, msg=msg):
+            SmoothNoise(23., seed=0)
+
+    def test_random_error_seed_nonint(self):
+        with self.assertRaises(TypeError):
+            Random(seed=0.5)
+        with self.assertRaises(TypeError):
+            Noise(seed=0.5)
+        with self.assertRaises(TypeError):
+            SmoothNoise(23., seed=.5)
+
     def test_random(self):
         node = Random(Pulse(8), seed=1) * 2. - 1
         self.assert_node_audio(node, [
@@ -137,6 +154,10 @@ class TestRandom(TestBase):
             "................#........#...............................................#......",
             ".....................................................................#..........",
         ])
+
+    def test_smooth_noise_slope_warning(self):
+        with self.assertWarns(Warning):
+            SmoothNoise(1, interpolation="step", slopes=True)
 
     def test_smooth_noise_step(self):
         node = SmoothNoise(4, seed=1, interpolation="step")

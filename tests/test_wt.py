@@ -3,6 +3,10 @@ from tests.base import *
 
 class TestWavetable(TestBase):
 
+    def test_wt_harmonics_phases_error(self):
+        with self.assertRaises(ValueError):
+            WTHarmonics([1, 2], phases=[1, 2, 3], freq=1.)
+
     def test_wt_harmonics(self):
         node = WTHarmonics([1, 1/2, 1/3], freq=2.)
         self.assert_node_audio(node, [

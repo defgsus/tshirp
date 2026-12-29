@@ -6,7 +6,6 @@ import numpy as np
 import sounddevice
 
 from .nodes import AudioNode, AudioArray
-from .compiler import compile_node
 from .kernel import AudioKernel
 
 
@@ -43,12 +42,12 @@ class AudioEngine:
             )
             for i, node in enumerate(self.nodes)
         )
-        self.__stream: sounddevice.OutputStream | None = None
+        self._stream: sounddevice.OutputStream | None = None
 
     @property
-    def _stream(self):
-        if self.__stream is None:
-            self.__stream = sounddevice.OutputStream(
+    def stream(self):
+        if self._stream is None:
+            self._stream = sounddevice.OutputStream(
                 samplerate=self.sample_rate,
                 blocksize=self.block_size,
                 channels=1,
@@ -56,13 +55,13 @@ class AudioEngine:
                 latency="low",
                 callback=self._callback,
             )
-        return self.__stream
+        return self._stream
 
     def start(self) -> None:
-        self._stream.start()
+        self.stream.start()
 
     def stop(self) -> None:
-        self._stream.stop()
+        self.stream.stop()
 
     def __enter__(self) -> "AudioEngine":
         self.start()

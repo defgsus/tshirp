@@ -31,7 +31,7 @@ array.shape, array.dtype
 
 
 
-    ((44100, 1), dtype('float32'))
+    ((1, 44100), dtype('float32'))
 
 
 
@@ -67,7 +67,7 @@ sps = int(1_000_000 / took_time)
 print(f"{sps:,} samples/sec = {int(sps/engine.sample_rate):,} x realtime")
 ```
 
-    18,639,942 samples/sec = 422 x realtime
+    51,083,391 samples/sec = 1,158 x realtime
 
 
 The compiled kernels can render multiple channels at once, and note-on/off events are automatically assigned to the oldest used channel. The events are scheduled into the future by absolute seconds (float) or absolute sample position (int):
@@ -164,6 +164,7 @@ from tshirp.compiler import get_kernel_code
 print(get_kernel_code(node).code)
 ```
 
+    import numpy
     import numpy as np
     import numpy.typing as npt
     from numba import njit
@@ -171,29 +172,43 @@ print(get_kernel_code(node).code)
     AudioArray = npt.NDArray[np.float32]
     IntArray = npt.NDArray[np.int64]
     
+    
+    
     @njit(cache=True, fastmath=True)
     def kernel(
         output: AudioArray, 
         state_f32: AudioArray, 
         state_i64: IntArray, 
-        notes: AudioArray, 
+        notes: AudioArray,
+        controls: AudioArray,
+        frame_start_sample: int,
         sample_rate: int
     ):
         num_channels, num_frames = output.shape
         for channel in range(num_channels):
-            state_36 = state_f32[channel, 0]
-            state_38 = state_f32[channel, 1]
+            state_1 = state_f32[channel, 0]
+            state_3 = state_f32[channel, 1]
             for frame in range(num_frames):
-                state_36 = np.sin(state_36 + 200 / sample_rate)
-                f = state_36 * state_36
-                output_36 = f
-                output_37 = 100 + output_36
-                state_38 = np.sin(state_38 + output_37 / sample_rate)
-                f = state_38 * state_38
-                output_38 = f
-                output[channel, frame] = output_38
-            state_f32[channel, 0] = state_36
-            state_f32[channel, 1] = state_38
+                current_sample = frame_start_sample + frame;
+                current_second = current_sample / sample_rate;
+    
+                # MyNode 1
+                state_1 = np.sin(state_1 + 200 / sample_rate)
+                f = state_1 * state_1
+                output_1 = f
+    
+                # Op2Node 2
+                output_2 = 100 + output_1
+    
+                # MyNode 3
+                state_3 = np.sin(state_3 + output_2 / sample_rate)
+                f = state_3 * state_3
+                output_3 = f
+    
+                # final output
+                output[channel, frame] = output_3
+            state_f32[channel, 0] = state_1
+            state_f32[channel, 1] = state_3
 
 
 The kernel calculates one sample block at a time. The size is defined with `AudioEngine(block_size=...)`. State variables are pulled from multi-channel arrays and stored back after the channel block has been processed. Parameter variables are replaced with constant values or the output variable of another AudioNode.
@@ -215,6 +230,7 @@ class MyNode(AudioNode):
 print(get_kernel_code(MyNode()).code)
 ```
 
+    import numpy
     import numpy as np
     import numpy.typing as npt
     from numba import njit
@@ -222,22 +238,32 @@ print(get_kernel_code(MyNode()).code)
     AudioArray = npt.NDArray[np.float32]
     IntArray = npt.NDArray[np.int64]
     
+    
+    
     @njit(cache=True, fastmath=True)
     def kernel(
         output: AudioArray, 
         state_f32: AudioArray, 
         state_i64: IntArray, 
-        notes: AudioArray, 
+        notes: AudioArray,
+        controls: AudioArray,
+        frame_start_sample: int,
         sample_rate: int
     ):
         num_channels, num_frames = output.shape
         for channel in range(num_channels):
     
             for frame in range(num_frames):
+                current_sample = frame_start_sample + frame;
+                current_second = current_sample / sample_rate;
+    
+                # MyNode 4
                 f = np.random.uniform(-1.0, 1.0)
                 ff = f * f
-                output_39 = ff
-                output[channel, frame] = output_39
+                output_4 = ff
+    
+                # final output
+                output[channel, frame] = output_4
 
 
 ### Render README.md and documentation:
@@ -246,9 +272,4 @@ pip install -r docs/notebooks/requirements.txt
 
 python docs/notebooks/export.py
 # use -e to execute the notebooks before exporting them
-```
-
-
-```python
-
 ```

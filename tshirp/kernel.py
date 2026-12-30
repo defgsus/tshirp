@@ -58,7 +58,10 @@ class AudioKernel:
             name: i
             for i, name in enumerate(self._code.control_names)
         }
+        # buffer to mix into
         self._buffer = np.zeros((self.num_channels, self.block_size), dtype=np.float32)
+        # pre-created zeroes when Input node present but no `input` provided to `generate`
+        self._input_zeros = np.zeros((self.block_size,), dtype=np.float32)
         # (ch, bs, (velocity, freq))
         self._notes = np.zeros((self.num_channels, self.block_size, 2), dtype=np.float32)
         self._notes_next = np.zeros((self.num_channels, self.block_size, 2), dtype=np.float32)
@@ -218,6 +221,7 @@ class AudioKernel:
     def generate(
             self,
             output: AudioArray | None = None,
+            input: AudioArray | None = None,
             add_to_output: bool = False,
             clip: bool = True,
             multi_channel: bool = False,
@@ -233,6 +237,7 @@ class AudioKernel:
         :param output: optional numpy float32 array. If not specified, the array is created
             on the fly and returned. Must be at least of shape (1, block_size)
             or (num_channels, block_size) when `multi_channel` is True.
+        :param input: optional numpy float32 array of shape (block_size,) used by `Input` nodes.
         :param add_to_output: if True and `output` is given as well, then add the current
             audio block to the `output` array, otherwise replace the values.
         :param clip: if True, clip the output to range [-1.0, 1.0]
@@ -257,6 +262,13 @@ class AudioKernel:
             sample, _, event = heapq.heappop(self._heap)
             self._handle_event(sample, event)
 
+        if self._code.has_input_var:
+            if input is None:
+                input = self._input_zeros
+            else:
+                if input.ndim != 1 or input.shape[0] < self.block_size:
+                    raise ValueError(f"Expected input of shape at least (block_size,), got {input.shape}")
+
         self._kernel(
             self._buffer,
             self._state_f32,
@@ -265,6 +277,7 @@ class AudioKernel:
             self._controls,
             self._position,
             self.sample_rate,
+            **({"audio_input": input} if input is not None else {}),
             **self._code.const_vars,
             **self._state_buffers,
         )

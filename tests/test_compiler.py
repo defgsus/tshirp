@@ -1,5 +1,3 @@
-import inspect
-
 from tests.base import *
 from tshirp import compiler
 

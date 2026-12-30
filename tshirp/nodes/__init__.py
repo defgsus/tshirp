@@ -43,6 +43,9 @@ from .filter import (
     FilterBP24,
     Follow,
 )
+from .input import (
+    Input,
+)
 from .logic import (
     Count,
     OnOff,

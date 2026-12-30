@@ -30,6 +30,7 @@ class CodeRewriter(ast.NodeTransformer):
         self.node_globals = self.node._annotations(Global)
         self.node_params = self.node._annotations(Parameter)
         self.node_states = self.node._annotations(State)
+        self.node_consts = self.node._annotations(Constant)
         self.node_const_vars = {
             name: getattr(self.node, name)
             for name in self.node._annotations(ConstantVar)
@@ -50,7 +51,11 @@ class CodeRewriter(ast.NodeTransformer):
         name = node.attr
         value = getattr(self.node, name, None)
         is_write = isinstance(node.ctx, ast.Store)
-        if name in self.node_const_vars:
+
+        if isinstance(self.node, Input) and name == "input":
+            return ast.Name(id="audio_input", ctx=ast.Load())
+
+        elif name in self.node_const_vars:
             if is_write:
                 raise CompileError(f"Cannot assign to ConstantVar self.{name}")
             return ast.Constant(self.node_const_vars[name])
@@ -109,6 +114,7 @@ class KernelCode:
     state_vars_i64: dict[str, int]
     state_vars_buffer: dict[str, np.ndarray]
     const_vars: dict[str, Any]
+    has_input_var: bool
     control_names: list[str]
 
 
@@ -178,6 +184,7 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
 
     state_vars: dict[str, VariableType] = {}
     const_vars: dict[str, Any] = {}
+    has_input_var = False
     node_statements: dict[str, list[ast.stmt]] = {}
     function_calls: set[FunctionBase] = set()
 
@@ -198,12 +205,15 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
 
         for name, value in code.state_vars.items():
             if name in state_vars: # pragma nocover
-                # this can not really happen, start_vars are always suffixed with node.id
+                # this can not really happen, state_vars are always suffixed with node.id
                 raise ValueError(f"Duplicate state variable '{name}' from node {node}")
             state_vars[name] = value
 
         for name in node._annotations(Constant):
-            const_vars[node_var_name(node, name)] = getattr(node, name)
+            if isinstance(node, Input) and name == "input":
+                has_input_var = True
+            else:
+                const_vars[node_var_name(node, name)] = getattr(node, name)
 
     # render required Functions code
     function_defs = [
@@ -290,7 +300,12 @@ for channel in range(num_channels):
         constants = ",\n" + textwrap.indent("\n".join(f"{v}," for v in sorted(const_vars.keys())), "    ")
     if state_vars_buffer:
         buffers = ",\n" + textwrap.indent("\n".join(f"{v}_ch," for v in sorted(state_vars_buffer.keys())), "    ")
-    extra_params = f"{constants}{buffers}".replace(",,", ",")
+    extra_params = f"{constants}{buffers}"
+
+    if has_input_var:
+        extra_params = f",\n    audio_input: AudioArray"
+
+    extra_params = extra_params.replace(",,", ",")
 
     code = f"""
 import numpy
@@ -321,6 +336,7 @@ def kernel(
         state_vars_i64=state_vars_i64,
         state_vars_buffer=state_vars_buffer,
         const_vars=const_vars,
+        has_input_var=has_input_var,
         control_names=control_names,
     )
 

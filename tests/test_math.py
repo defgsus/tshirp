@@ -1,5 +1,3 @@
-from wcwidth import width
-
 from tests.base import *
 
 

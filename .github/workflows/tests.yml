@@ -43,11 +43,11 @@ jobs:
       - name: Install package
         run: python -m pip install -r requirements.txt
 
-      - name: Install coverage (hash-verified)
+      - name: Install coverage
         run: python -m pip install coverage==7.18.0
 
       - name: Run tests
-        run: python -m coverage run --branch -m unittest discover tests
+        run: python -m coverage run --branch --source=tshirp/ -m unittest discover tests
 
       - name: Report coverage
         if: ${{ !cancelled() }}

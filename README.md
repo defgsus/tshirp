@@ -2,7 +2,9 @@
 
 This is a library for modular audio synthesis through definition of simple nodes that are connected in a modular way. The nodes get compiled to machine code using the [numba](https://github.com/numba/numba) library.
 
-[![justforfunnoreally.dev badge](https://img.shields.io/badge/justforfunnoreally-dev-9ff)](https://justforfunnoreally.dev)
+[![justforfunnoreally.dev badge](https://img.shields.io/badge/justforfunnoreally-dev-9ff)](https://justforfunnoreally.dev) [![Tests](https://github.com/defgsus/tshirp/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/defgsus/tshirp/actions/workflows/tests.yml)
+
+It requires **Python 3.13+**, mainly because of annotation business.
 
 ## Examples
 
@@ -67,7 +69,7 @@ sps = int(1_000_000 / took_time)
 print(f"{sps:,} samples/sec = {int(sps/engine.sample_rate):,} x realtime")
 ```
 
-    51,083,391 samples/sec = 1,158 x realtime
+    51,382,523 samples/sec = 1,165 x realtime
 
 
 The compiled kernels can render multiple channels at once, and note-on/off events are automatically assigned to the oldest used channel. The events are scheduled into the future by absolute seconds (float) or absolute sample position (int):

@@ -46,6 +46,9 @@ from .filter import (
 from .input import (
     Input,
 )
+from .ir import (
+    ImpulseResponse,
+)
 from .logic import (
     Count,
     OnOff,

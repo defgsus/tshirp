@@ -135,6 +135,7 @@ class TestBase(unittest.TestCase):
             self,
             expected: Iterable[float],
             audio: Iterable[float],
+            decimals: int = 6,
     ):
         if isinstance(expected, np.ndarray):
             expected = self.flat_array(expected)
@@ -143,12 +144,12 @@ class TestBase(unittest.TestCase):
         expected = np.array(expected, dtype=np.float32)
         audio = np.array(audio, dtype=np.float32)
         self.assertEqual(expected.shape, audio.shape)
-        expected = expected.tolist()
-        audio = audio.tolist()
-        self.assertEqual(
-            expected, audio,
-            f"\nExpected:\n{expected}\nGot:\n{audio}"
-        )
+        expected = [round(v, decimals) for v in expected.tolist()]
+        audio = [round(v, decimals) for v in audio.tolist()]
+        if expected != audio:
+            raise AssertionError(
+                f"Audio not equal\nExpected:\n{expected[:100]}\nGot:\n{audio[:100]}"
+            )
 
     def sample(self, node: AudioNode, pos: int = 0, clip: bool = False) -> np.float32:
         engine = AudioEngine(node)

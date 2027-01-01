@@ -123,6 +123,8 @@ class KernelCode:
     has_input_var: bool
     # NoteVar.name -> index mapping
     note_vars: dict[str, int]
+    # NoteVar.name -> default value
+    note_vars_defaults: dict[str, int|float|None]
     # list of all Control.name
     control_names: list[str]
 
@@ -213,13 +215,22 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
             note_var_set.add(node.name)
 
     note_vars: dict[str, int] = {
-        name: i + 1  # 0 is note-on
+        name: i + 1  # 0 is note-on/velocity
         for i, name in enumerate(sorted(note_var_set))
     }
+    note_vars_defaults: dict[str, int|float] = {}
 
     for node in nodes:
         if isinstance(node, NoteVar):
             node._index = note_vars[node.name]
+            # and store default values
+            if node.default is not None:
+                if node.name in note_vars_defaults and note_vars_defaults != node.default:
+                    raise CompileError(
+                        f"NodeVar({node.name!r}) has conflicting defaults"
+                        f": {note_vars_defaults[node.name]} and {node.default}"
+                    )
+                note_vars_defaults[node.name] = node.default
 
     # fetch ast statements, state vars and const vars
     for node in nodes:
@@ -362,6 +373,7 @@ def kernel(
         const_vars=const_vars,
         has_input_var=has_input_var,
         note_vars=note_vars,
+        note_vars_defaults=note_vars_defaults,
         control_names=control_names,
     )
 

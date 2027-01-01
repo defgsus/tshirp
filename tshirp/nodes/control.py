@@ -25,7 +25,11 @@ class NoteOn(AudioNode):
 
 class NoteVar(AudioNode):
     """
-    A value attached to a note-on command.
+    An arbitrary value attached to a note_on call.
+
+        env = Decay(NoteVar("decay"), trigger=NoteOn())
+        ...
+        engine.note_on(23, freq=64, decay=.3)
     """
     _index: Constant
     value: State
@@ -33,12 +37,29 @@ class NoteVar(AudioNode):
     def __init__(
             self,
             name: str,
+            default: float | int | None = None
     ):
+        """
+        Create a NoteVar() instance for given `name`.
+
+        :param name: str, identifies the variable. Would be used later in AudioEngine.note_on(..., name=)
+        :param default: optional float (or int) default value.
+            Without a default and no value specified in `AudioEngine.note_on`,
+            a voice keeps its previous value, which is initially zero.
+            With multiple channels, this value depends on voice allocation and might change for the
+            same sequences of notes but different number of channels.
+
+            Also note that a default binds to the NodeVar's name not to the AudioNode. E.g. for
+                NodeVar("x") + NodeVar("x", default=.3)
+            both nodes have a default of .3 now. The following raises a CompileError:
+                NodeVar("x", default=.2) + NodeVar("x", default=.3)
+        """
         super().__init__()
         self.name = name
         # index is set later by compiler
         self._index = 1
         self.value = 0.
+        self.default = default
 
     def __call__(self): # pragma nocover
         if self.notes[self.channel, self.frame, 0] > 0.:

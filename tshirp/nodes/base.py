@@ -24,12 +24,17 @@ class Parameter(Any):
     pass
 class State(Any):
     pass
+class Output(Any):
+    pass
 
 
 static_id_counter: int = 0
 
 
 class AudioNode:
+    """
+    Base class for all audio nodes.
+    """
     sample_rate: Global
     channel: Global
     frame: Global
@@ -39,6 +44,7 @@ class AudioNode:
     controls: Global
     current_sample: Global
     current_second: Global
+    output: Output
 
     _trigger_stack: AudioNodeList = []
 
@@ -55,7 +61,7 @@ class AudioNode:
         self.current_seconds = 0.
         self.notes = [[[0, 0]] * self.num_frames] * self.num_channels
         self.controls = [[[0]] * self.num_frames] * self.num_channels
-        self.output: float | np.float32 = 0.
+        self.output = 0.
 
     @classmethod
     def reset_ids(cls):
@@ -84,6 +90,13 @@ class AudioNode:
         """
         raise NotImplementedError
 
+    def _ast_statements(self) -> list[ast.stmt]:
+        """
+        Override to create custom AST statements
+        instead of providing code in __call__ method.
+        """
+        return []
+
     def _annotations(self, cls: Type) -> list[str]:
         ret = []
         annot = get_type_hints(self.__class__)
@@ -91,13 +104,6 @@ class AudioNode:
             if inspect.isclass(typ) and issubclass(typ, cls) and name not in ret:
                 ret.append(name)
         return ret
-
-    def _ast_statements(self) -> list[ast.stmt]:
-        """
-        Override to create custom AST statements.
-        Default is handled by tshirp/compiler.py
-        """
-        return []
 
     @property
     def output_name(self) -> str:

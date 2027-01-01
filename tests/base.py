@@ -131,6 +131,23 @@ class TestBase(unittest.TestCase):
                 print(self.kernel_code(node))
             raise
 
+    def assert_kernel_audio_multichan(
+            self,
+            kernel: AudioKernel,
+            expected_lines: list[list[str]],
+            seconds: float = 1.,
+    ):
+        try:
+            output = np.concat([
+                kernel.generate(multi_channel=True)
+                for i in range((int(kernel.sample_rate * seconds) + kernel.block_size - 1) // kernel.block_size)
+            ], axis=-1)
+            output = output[:, :int(seconds * kernel.sample_rate)]
+            self.assert_audio_multichan(output, expected_lines)
+        except:
+            print(kernel._code.code)
+            raise
+
     def assert_audio_equal(
             self,
             expected: Iterable[float],

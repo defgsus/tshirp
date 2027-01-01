@@ -329,9 +329,11 @@ class AudioKernel:
             # and extend to the next block
             self._notes_next[ch, :, 0] = velo
             # same for all other note variables
-            for key, value in data.items():
-                idx = self._code.note_vars.get(key)
-                if idx is not None:
+            for key, idx in self._code.note_vars.items():
+                value = data.get(key)
+                if value is None:
+                    value = self._code.note_vars_defaults.get(key)
+                if value is not None:
                     self._notes[ch, block_pos+1:, idx] = value
                     self._notes_next[ch, :, idx] = value
             # store freq/channel mapping

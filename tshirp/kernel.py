@@ -62,9 +62,10 @@ class AudioKernel:
         self._buffer = np.zeros((self.num_channels, self.block_size), dtype=np.float32)
         # pre-created zeroes when Input node present but no `input` provided to `generate`
         self._input_zeros = np.zeros((self.block_size,), dtype=np.float32)
-        # (ch, bs, (velocity, freq))
-        self._notes = np.zeros((self.num_channels, self.block_size, 2), dtype=np.float32)
-        self._notes_next = np.zeros((self.num_channels, self.block_size, 2), dtype=np.float32)
+        # (ch, bs, (velocity, note_vars...))
+        self._notes = np.zeros((self.num_channels, self.block_size, len(self._code.note_vars) + 1), dtype=np.float32)
+        # next block
+        self._notes_next = np.zeros_like(self._notes)
         # (ch, bs, nctrls * (trigger, value, step_size))
         self._controls = np.zeros((self.num_channels, self.block_size, len(self._code.control_names) * 3), dtype=np.float32)
         # (channels, state_vars)
@@ -97,7 +98,13 @@ class AudioKernel:
         """
         return self._position / self.sample_rate
 
-    def note_on(self, position: int | float, freq: int | float, velocity: float = 1.):
+    def note_on(
+            self,
+            position: int | float,
+            freq: int | float,
+            velocity: float = 1.,
+            **variables,
+    ):
         """
         Schedule a note-on event at the absolute position.
 
@@ -110,12 +117,13 @@ class AudioKernel:
         :param position: absolute position for the event, int for sample position, float for seconds
         :param freq: float note frequency, int for note value (A4 = 69)
         :param velocity: float value for velocity/amplitude
+        :param variables: float|int value for any other variable defined with `NoteVar`
         """
         if isinstance(position, float):
             position = int(position * self.sample_rate)
         if isinstance(freq, int):
             freq = midi_to_freq(freq)
-        self._queue.put((position, {"note_on": {"freq": freq, "velocity": velocity}}))
+        self._queue.put((position, {"note_on": {"freq": freq, "velocity": velocity, **variables}}))
 
     def note_off(self, position: int | float, freq: int | float):
         """
@@ -254,14 +262,18 @@ class AudioKernel:
         except queue.Empty:
             pass
 
+        # set _notes to _notes_next
         self._notes, self._notes_next = self._notes_next, self._notes
+        # and set full _notes_next to last entry of _notes
         self._notes_next[:] = self._notes[:, -1:, :]
         self._controls[:] = 0.
+
         # fire heap events for block
         while self._heap and self._heap[0][0] < self._position + self.block_size:
             sample, _, event = heapq.heappop(self._heap)
             self._handle_event(sample, event)
 
+        # get audio input
         if self._code.has_input_var:
             if input is None:
                 input = self._input_zeros
@@ -312,11 +324,16 @@ class AudioKernel:
             # write note-off first
             self._notes[ch, block_pos, :] = 0
             # write note-on to all future samples
-            self._notes[ch, block_pos+1:, 0] = data["velocity"]
-            self._notes[ch, block_pos+1:, 1] = data["freq"]
-            # extend the note-on to the next block
-            self._notes_next[ch, :, 0] = data["velocity"]
-            self._notes_next[ch, :, 1] = data["freq"]
+            velo = data.pop("velocity")
+            self._notes[ch, block_pos+1:, 0] = velo
+            # and extend to the next block
+            self._notes_next[ch, :, 0] = velo
+            # same for all other note variables
+            for key, value in data.items():
+                idx = self._code.note_vars.get(key)
+                if idx is not None:
+                    self._notes[ch, block_pos+1:, idx] = value
+                    self._notes_next[ch, :, idx] = value
             # store freq/channel mapping
             self._channel_note[ch] = data["freq"]
             self._note_to_channel[data["freq"]] = ch
@@ -325,8 +342,8 @@ class AudioKernel:
         if data := event.get("note_off"):
             ch = self._note_to_channel.get(data["freq"])
             if ch is not None:
-                self._notes[ch, block_pos+1:, :] = 0
-                self._notes_next[ch, :, :] = 0
+                self._notes[ch, block_pos+1:, 0] = 0
+                self._notes_next[ch, :, 0] = 0
                 self._channel_note[ch] = None
                 self._channel_note_age[ch] = None
                 self._note_to_channel.pop(data["freq"])

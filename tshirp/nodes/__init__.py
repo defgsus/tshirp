@@ -17,6 +17,7 @@ from .control import (
     Control,
     NoteFreq,
     NoteOn,
+    NoteVar,
     Sequence,
 )
 from .debug import (

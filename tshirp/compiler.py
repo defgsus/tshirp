@@ -15,6 +15,7 @@ import numpy as np
 from .functions import FunctionBase
 from .nodes import *
 
+
 def node_var_name(node: AudioNode, name: str) -> str:
     return f"{name}_{node.id}"
 
@@ -108,12 +109,21 @@ class NodeCodeAST:
 
 @dataclasses.dataclass
 class KernelCode:
+    # the kernel code for numba
     code: str
+    # state variables of type float
     state_vars_f32: dict[str, float]
+    # state variables of type int
     state_vars_i64: dict[str, int]
+    # state variables of type ndarray
     state_vars_buffer: dict[str, np.ndarray]
+    # constants
     const_vars: dict[str, Any]
+    # has the kernel an Input() node?
     has_input_var: bool
+    # NoteVar.name -> index mapping
+    note_vars: dict[str, int]
+    # list of all Control.name
     control_names: list[str]
 
 
@@ -195,6 +205,21 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
     for node in nodes:
         if isinstance(node, Control):
             node.index = control_names.index(node.name)
+
+    # collect all NoteVar names and assign indices
+    note_var_set: set[str] = set()
+    for node in nodes:
+        if isinstance(node, NoteVar):
+            note_var_set.add(node.name)
+
+    note_vars: dict[str, int] = {
+        name: i + 1  # 0 is note-on
+        for i, name in enumerate(sorted(note_var_set))
+    }
+
+    for node in nodes:
+        if isinstance(node, NoteVar):
+            node._index = note_vars[node.name]
 
     # fetch ast statements, state vars and const vars
     for node in nodes:
@@ -336,6 +361,7 @@ def kernel(
         state_vars_buffer=state_vars_buffer,
         const_vars=const_vars,
         has_input_var=has_input_var,
+        note_vars=note_vars,
         control_names=control_names,
     )
 

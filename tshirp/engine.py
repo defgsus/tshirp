@@ -110,7 +110,14 @@ class AudioEngine:
         """
         return self.kernels[0].second
 
-    def note_on(self, position: int | float, freq: int | float, velocity: float = 1., node_idx: int = 0):
+    def note_on(
+            self,
+            position: int | float,
+            freq: int | float,
+            velocity: float = 1.,
+            node_idx: int = 0,
+            **variables,
+    ):
         """
         Schedule a note-on event at the absolute position.
 
@@ -124,8 +131,9 @@ class AudioEngine:
         :param freq: float note frequency, int for note value (A4 = 69)
         :param velocity: float value for velocity/amplitude
         :param node_idx: int, the index of the AudioNode/AudioKernel to control
+        :param variables: float|int value for any other variable defined with `NoteVar`
         """
-        self.kernels[node_idx].note_on(position=position, freq=freq, velocity=velocity)
+        self.kernels[node_idx].note_on(position=position, freq=freq, velocity=velocity, **variables)
 
     def note_off(self, position: int | float, freq: int | float, node_idx: int = 0):
         """

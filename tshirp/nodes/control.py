@@ -22,19 +22,35 @@ class NoteOn(AudioNode):
         self._pop_trigger()
 
 
-class NoteFreq(AudioNode):
+
+class NoteVar(AudioNode):
+    """
+    A value attached to a note-on command.
+    """
+    _index: Constant
     value: State
 
     def __init__(
             self,
+            name: str,
     ):
         super().__init__()
+        self.name = name
+        # index is set later by compiler
+        self._index = 1
         self.value = 0.
 
     def __call__(self): # pragma nocover
         if self.notes[self.channel, self.frame, 0] > 0.:
-            self.value = self.notes[self.channel, self.frame, 1]
+            self.value = self.notes[self.channel, self.frame, self._index]
         self.output = self.value
+
+
+class NoteFreq(NoteVar):
+
+    def __init__(self):
+        super().__init__("freq")
+
 
 
 class Control(AudioNode):

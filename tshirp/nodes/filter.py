@@ -64,9 +64,11 @@ class FilterLP(AudioNode):
 
 
 class FilterHP(FilterLP):
+    output_lp: Output
 
     def calc_output(self): # pragma nocover
         self.output = self.input - v2
+        self.output_lp = v2
 
 
 class FilterBP(AudioNode):

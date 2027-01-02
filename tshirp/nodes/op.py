@@ -2,6 +2,16 @@ from .base import *
 from .base import _repr
 
 
+
+def _resolve_input(i: AudioArg) -> str | float | int:
+    if isinstance(i, AudioNode):
+        return i.output_name
+    elif isinstance(i, OutputRef):
+        return i.id_name
+    else:
+        return i
+
+
 class Op1Node(AudioNode):
 
     def __init__(self, a, op: str):
@@ -13,7 +23,7 @@ class Op1Node(AudioNode):
         return self.op.format(repr(self.a))
 
     def _ast_statements(self) -> list[ast.stmt]:
-        a = self.a.output_name if isinstance(self.a, AudioNode) else self.a
+        a = _resolve_input(self.a)
         return ast.parse(f"{self.output_name} = {self.op.format(str(a))}").body
 
 
@@ -49,8 +59,8 @@ class Op2Node(AudioNode):
         return f"{_repr(self.left, seen)} {self.op} {_repr(self.right, seen)}"
 
     def _ast_statements(self) -> list[ast.stmt]:
-        left = self.left.output_name if isinstance(self.left, AudioNode) else self.left
-        right = self.right.output_name if isinstance(self.right, AudioNode) else self.right
+        left = _resolve_input(self.left)
+        right = _resolve_input(self.right)
 
         if self.op in ("==", "!=", ">", ">=", "<", "<="):
             expr = f"np.float32({left} {self.op} {right})"

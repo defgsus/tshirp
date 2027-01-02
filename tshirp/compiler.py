@@ -14,6 +14,7 @@ import numpy as np
 
 from .functions import FunctionBase
 from .nodes import *
+from .nodes.base import OutputRef
 
 
 def node_var_name(node: AudioNode, name: str) -> str:
@@ -64,6 +65,9 @@ class CodeRewriter(ast.NodeTransformer):
             if is_write:
                 raise CompileError(f"Cannot assign to input self.{name}")
             return ast.Name(id=value.output_name, ctx=ast.Load())
+
+        elif isinstance(value, OutputRef):
+            return ast.Name(id=node_var_name(value.node, value.name), ctx=node.ctx)
 
         elif isinstance(value, FunctionBase):
             self.function_calls.add(value)
@@ -259,7 +263,7 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
         for func in sorted(function_calls, key=lambda f: f.name)
     ]
 
-    # separate state vars by type and generate assignmnet-code
+    # separate state vars by type and generate assignment-code
     state_vars_f32: dict[str, float] = {}
     state_vars_i64: dict[str, int] = {}
     state_vars_buffer: dict[str, np.ndarray] = {}
@@ -274,6 +278,8 @@ def get_kernel_code(output_node: AudioNode) -> KernelCode:
                 # this can not really happen, const_vars are always suffixed with node.id
                 raise CompileError(f"state variable '{name}' duplicates name in const_vars")
             state_vars_buffer[name] = value
+        elif isinstance(value, OutputRef): # catch case of Feedback when output is state
+            state_vars_f32[name] = 0.
         else:
             raise CompileError(f"Invalid type for state variable '{name}': {type(value).__name__}")
 

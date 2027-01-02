@@ -5,6 +5,7 @@ from .base import (
     Constant,
     ConstantVar,
     Global,
+    Output,
     Parameter,
     State,
     VariableType,

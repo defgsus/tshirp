@@ -1,18 +1,11 @@
 from __future__ import annotations
 import ast
+import dataclasses
 import inspect
 from typing import Any, Type, get_type_hints
 
 import numpy.typing as npt
 import numpy as np
-
-
-type AudioArray = npt.NDArray[np.float32]
-type AudioArg = int | float | AudioNode
-type VariableType = float | int | tuple[int] | list[int]
-type AudioNodeList = list[AudioNode]
-type AudioNodeSet = set[AudioNode]
-
 
 class Global(Any):
     pass
@@ -26,6 +19,116 @@ class State(Any):
     pass
 class Output(Any):
     pass
+
+@dataclasses.dataclass(frozen=True)
+class OutputRef:
+    node: AudioNode
+    name: str
+
+    @property
+    def id_name(self) -> str:
+        from ..compiler import node_var_name
+        return node_var_name(self.node, self.name)
+
+    def __add__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "+", other)
+
+    def __radd__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(other, "+", self)
+
+    def __sub__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "-", other)
+
+    def __rsub__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(other, "-", self)
+
+    def __mul__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "*", other)
+
+    def __rmul__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(other, "*", self)
+
+    def __truediv__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "/", other)
+
+    def __rtruediv__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(other, "/", self)
+
+    def __pow__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "**", other)
+
+    def __rpow__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(other, "**", self)
+
+    def __mod__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "%", other)
+
+    def __rmod__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(other, "%", self)
+
+    def __neg__(self):
+        from .op import Op1Node
+        return Op1Node(self, "-{}")
+
+    def __abs__(self):
+        from .op import Op1Node
+        return Op1Node(self, "abs({})")
+
+    def __round__(self, n: int | None = None):
+        from .op import Op1Node
+        return Op1Node(self, f"round({{}}, {n})" if n is not None else "round({})")
+
+    def __eq__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "==", other)
+
+    def __ne__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "!=", other)
+
+    def __gt__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, ">", other)
+
+    def __ge__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, ">=", other)
+
+    def __lt__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "<", other)
+
+    def __le__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "<=", other)
+
+    def __or__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "|", other)
+
+    def __and__(self, other: AudioArg):
+        from .op import Op2Node
+        return Op2Node(self, "&", other)
+
+
+type AudioArray = npt.NDArray[np.float32]
+type AudioArg = int | float | AudioNode | OutputRef
+type VariableType = float | int | tuple[int] | list[int]
+type AudioNodeList = list[AudioNode]
+type AudioNodeSet = set[AudioNode]
+
 
 
 static_id_counter: int = 0
@@ -61,7 +164,9 @@ class AudioNode:
         self.current_seconds = 0.
         self.notes = [[[0, 0]] * self.num_frames] * self.num_channels
         self.controls = [[[0]] * self.num_frames] * self.num_channels
-        self.output = 0.
+        # make all outputs accessible as instance attributes
+        for out_name in self._annotations(Output):
+            setattr(self, out_name, OutputRef(self, out_name))
 
     @classmethod
     def reset_ids(cls):
@@ -107,7 +212,8 @@ class AudioNode:
 
     @property
     def output_name(self) -> str:
-        return f"output_{self.id}"
+        from ..compiler import node_var_name
+        return node_var_name(self, "output")
 
     def parents(self) -> AudioNodeList:
         """
@@ -124,7 +230,11 @@ class AudioNode:
                     if value not in ret_set:
                         ret.append(value)
                         ret_set.add(value)
-                if isinstance(value, (list, tuple)):
+                elif isinstance(value, OutputRef):
+                    if value.node not in ret_set:
+                        ret.append(value.node)
+                        ret_set.add(value.node)
+                elif isinstance(value, (list, tuple)):
                     for v in value:
                         if isinstance(v, AudioNode) and v not in ret_set:
                             ret.append(v)
